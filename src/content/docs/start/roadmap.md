@@ -12,7 +12,7 @@ description: What is written, what is next, and what is planned.
 | 3. Binary search trees: search, insert, delete, successor, validation, order statistics, average case, TreeMap | ✅ Written |
 | 4. Balanced trees: rotations, AVL, red-black, treap, splay, skip lists, choosing | ✅ Written |
 | 5. Heaps and priority queues: binary heap, heapify, d-ary and indexed heaps, mergeable heaps, patterns | ✅ Written |
-| 6. Disk-based trees: B-tree, B+ tree, LSM tree | Outlined |
+| 6. Disk-based trees: B-tree, B+ tree, LSM tree | Written |
 | 7. Specialised trees: trie, segment, Fenwick, interval, quadtree, R-tree, Merkle, union-find, suffix | Outlined |
 | 8. Interview patterns: about 60 problems and design questions | Outlined |
 

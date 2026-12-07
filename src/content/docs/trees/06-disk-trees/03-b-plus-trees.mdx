@@ -1,0 +1,93 @@
+---
+title: B+ trees in databases
+description: Values only in leaves, linked leaves for range scans, how PostgreSQL and InnoDB use them, clustered vs secondary indexes, and why random UUID keys hurt.
+sidebar:
+  order: 3
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** explain how a B+ tree differs from a B-tree and why databases prefer it, describe clustered and secondary indexes, and reason about index performance problems such as random-key inserts and page splits.
+
+## Concept
+
+A **B+ tree** changes two things about a B-tree:
+
+1. **All data lives in the leaves.** Internal nodes hold only **separator keys** (copies of keys) and child pointers. Without values, internal nodes fit more entries per page, so the fan-out is higher and the tree is shorter.
+2. **Leaves are linked** in key order (often in both directions). A range query descends once to the first key, then walks along the leaves.
+
+```
+                    [  30  |  60  ]                 internal: separators only
+                   /       |       \
+      [10 20] ──▶ [30 40 50] ──▶ [60 70 80]          leaves: keys + values, linked
+```
+
+### Splits
+
+- **Leaf split:** divide the keys in half and **copy** the first key of the new right leaf up into the parent as a separator. The key stays in the leaf, because leaves hold all the data.
+- **Internal split:** divide the separators and **move** the middle one up, as in a B-tree.
+
+### Clustered and secondary indexes
+
+- A **clustered index** stores the table rows themselves in the leaves, in key order. MySQL InnoDB always clusters by the primary key. The table *is* the B+ tree.
+- A **secondary index** is another B+ tree whose leaves hold the indexed column plus a way to find the row: the primary key (InnoDB, which then needs a second lookup in the clustered index) or a physical row address (PostgreSQL, whose tables are unordered heaps).
+- A **covering index** contains every column the query needs, so the database never visits the table: an *index-only scan*.
+
+## Code
+
+<JavaSource file="dsa/trees/disk/BPlusTree.java" region="node" />
+
+<JavaSource file="dsa/trees/disk/BPlusTree.java" region="search" />
+
+The range scan is the reason B+ trees exist:
+
+<JavaSource file="dsa/trees/disk/BPlusTree.java" region="range" />
+
+Insertion returns a split (separator + new right node) to the parent, which inserts it and may split in turn:
+
+<JavaSource file="dsa/trees/disk/BPlusTree.java" region="insert" />
+
+The tests compare `get` and `rangeKeys` against `TreeMap` for orders 3 to 8. With order 256 and one million sequential keys, the height is at most 3, and a range of 1,000 keys reads the descent plus about 9 leaves.
+
+<Aside type="note" title="Deletion without merging">
+This implementation removes keys from leaves without borrowing or merging. PostgreSQL's B-tree works similarly: it does not merge underfull pages during normal deletes, and only fully empty pages are removed later by `VACUUM`. Merging on every delete costs writes and locking, and the space is usually reused by later inserts. CLRS-style rebalancing (as in the [B-tree lesson](../02-b-trees/)) is the textbook alternative.
+</Aside>
+
+## Complexity
+
+| Operation | Page reads |
+| --- | --- |
+| Point lookup | height + 1 = O(log<sub>B</sub> n) |
+| Range scan returning k rows | O(log<sub>B</sub> n + k/B) |
+| Insert, delete | O(log<sub>B</sub> n) plus occasional splits |
+| Full ordered scan | n/B, sequential |
+
+## Performance issues worth knowing
+
+**Sequential vs random keys.** With an auto-increment or time-ordered key, every insert goes to the rightmost leaf. That leaf stays in cache and splits produce full pages behind it. With random keys such as **UUIDv4**, each insert lands on a random leaf: the working set is the whole index, most inserts cause a cache miss and a random write, and splits leave pages about half full on average. This is why many teams switched primary keys from UUIDv4 to time-ordered IDs (UUIDv7, ULID, Snowflake IDs).
+
+**Fill factor.** Databases let you leave free space in each page (PostgreSQL's `fillfactor`) so that updates and inserts in the middle of the key range do not split pages immediately.
+
+**Sequential splits.** Splitting a full leaf in half is wasteful when keys always arrive in increasing order, because the left half will never receive another key. The tests show this: sequential inserts leave leaves about half full. Many databases detect rightmost inserts and split unevenly (InnoDB and PostgreSQL both have such optimisations) so pages end up nearly full.
+
+**Write amplification.** Changing one 100-byte row rewrites a whole page (8 to 16 KB), plus a write-ahead log record. Write-heavy workloads may suit an LSM tree better (next lesson).
+
+## In the real world
+
+- **PostgreSQL:** B+ tree indexes (`btree`, the default index type) in 8 KB pages, with Lehman–Yao "right-link" pointers so readers can proceed while pages split concurrently.
+- **MySQL InnoDB:** a clustered B+ tree per table on the primary key, 16 KB pages, and secondary indexes that store the primary key.
+- **SQLite:** B+ trees for tables (keyed by row ID) and B-trees for indexes, all in a single file.
+- **Cloud databases** such as Amazon Aurora and Google Spanner still organise data in B-tree-like structures, though they replicate the log rather than the pages.
+
+## Practice
+
+- [1206. Design Skiplist](https://leetcode.com/problems/design-skiplist/): contrast with a B+ tree's linked leaves.
+- Extend `BPlusTree` with `rangeScanDescending(hi, lo)` using a `prev` pointer on leaves.
+- Implement leaf merging on delete when a leaf drops below half full, and measure how many extra page writes it causes during a random delete workload.
+
+## Interview angle
+
+- *"Why do databases use B+ trees rather than B-trees?"* Higher fan-out (no values in internal nodes) and efficient range scans via linked leaves.
+- *"Our insert rate dropped when we switched to UUID primary keys. Why?"* Random keys spread inserts across the whole index, causing cache misses, random I/O and half-empty pages after splits. Suggest time-ordered IDs.
+- *"What is a covering index, and what does it cost?"* Faster reads (no table lookup) in exchange for a larger index and slower writes, since every write updates it too.

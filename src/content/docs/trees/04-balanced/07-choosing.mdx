@@ -38,7 +38,7 @@ The handbook's experiment with one million keys (heights; lower is better):
 - **Many threads read and write concurrently:** a skip list (`ConcurrentSkipListMap`), or a concurrent B-tree variant.
 - **You need split, merge or range cut-and-paste:** a treap (or a splay tree).
 - **Access patterns are skewed and single-threaded:** a splay tree adapts to hot keys automatically.
-- **Data lives on disk or SSD, or is too large for memory:** none of the above. Use a **B-tree or B+ tree** (or an LSM tree for write-heavy workloads), covered in [Module 6](../../06-disk-trees/). With hundreds of keys per node, height is 3 to 4 even for billions of keys.
+- **Data lives on disk or SSD, or is too large for memory:** none of the above. Use a **B-tree or B+ tree** (or an LSM tree for write-heavy workloads), covered in [Module 6](../../06-disk-trees/01-memory-hierarchy/). With hundreds of keys per node, height is 3 to 4 even for billions of keys.
 - **Data fits in CPU cache-sized blocks and speed matters most:** cache-conscious layouts such as B-trees in memory (Rust's `BTreeMap` and Google's `btree_map` for C++ are B-trees for exactly this reason) often beat binary trees by a wide margin, because one cache miss loads many keys.
 
 <Aside type="tip" title="The principal-level answer">

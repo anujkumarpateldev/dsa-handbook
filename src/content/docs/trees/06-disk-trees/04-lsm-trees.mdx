@@ -1,0 +1,100 @@
+---
+title: LSM trees
+description: Log-structured merge trees for write-heavy workloads, with memtables, SSTables, Bloom filters, tombstones and compaction, and how to measure their amplification.
+sidebar:
+  order: 4
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** describe how an LSM tree turns random writes into sequential ones, implement a small one with Bloom filters and compaction, and reason about its read, write and space amplification.
+
+## Concept
+
+A B+ tree updates pages **in place**: each write may read a random page, modify it and write it back. When writes dominate, that costs random I/O on every write. A **log-structured merge tree** (O'Neil et al., 1996) never modifies data in place:
+
+1. **Write-ahead log.** Each write is appended to a log file for durability: a sequential write.
+2. **Memtable.** The write goes into a sorted in-memory structure: a skip list in LevelDB and RocksDB, or a balanced tree.
+3. **Flush.** When the memtable reaches a size limit, it is written out as an immutable, sorted file called an **SSTable** (sorted string table), again sequentially.
+4. **Read.** Check the memtable, then the SSTables from newest to oldest, and return the first version found. Because files are sorted, each one can be searched with binary search and a small index.
+5. **Delete.** Writing a delete is just writing a **tombstone** marker for the key; the old value is removed later.
+6. **Compaction.** In the background, merge several SSTables into one (a k-way merge from [Module 5](../../05-heaps/05-priority-queue-patterns/)), keeping only the newest version of each key and dropping tombstones once no older version can exist below them.
+
+### Bloom filters skip files
+
+A read for a key that is not in a file would still pay for a binary search in that file. Each SSTable therefore carries a **Bloom filter**: a compact bit array that answers "definitely not here" or "maybe here". With about 10 bits per key, about 1% of "maybe" answers are wrong, so almost all unnecessary file reads are skipped.
+
+### Compaction strategies
+
+- **Size-tiered** (Cassandra's long-standing default, RocksDB's "universal"): when several runs of similar size exist, merge them into one bigger run. Cheap writes; reads may check many runs, and space usage spikes during big merges.
+- **Leveled** (LevelDB, RocksDB's default): level L holds up to about 10 times as much as level L − 1, split into non-overlapping files. A key lives in at most one file per level, so reads check about one file per level, at the price of rewriting data more often.
+
+## Code
+
+The immutable sorted run, with its Bloom filter:
+
+<JavaSource file="dsa/trees/disk/LsmTree.java" region="run" />
+
+<JavaSource file="dsa/trees/disk/BloomFilter.java" region="bloom" />
+
+Writes and flushes:
+
+<JavaSource file="dsa/trees/disk/LsmTree.java" region="write" />
+
+Reads, newest first, skipping runs by Bloom filter:
+
+<JavaSource file="dsa/trees/disk/LsmTree.java" region="read" />
+
+Compaction is a k-way merge in which the newest version of each key wins:
+
+<JavaSource file="dsa/trees/disk/LsmTree.java" region="compact" />
+
+This mini version compacts **all** runs into one when there are `fanout` of them, a simplified size-tiered policy. The tests check it against a `HashMap` over 20,000 random puts, deletes and gets, and check that Bloom filters skip more than 95% of runs for missing keys.
+
+## Complexity and amplification
+
+Three numbers describe a storage engine:
+
+- **Write amplification:** bytes written to disk ÷ bytes written by the user.
+- **Read amplification:** disk reads per lookup.
+- **Space amplification:** bytes on disk ÷ bytes of live data.
+
+The handbook's experiment writes one million random keys with a 10,000-entry memtable:
+
+| Fan-out | Write amplification | Average runs present | Runs searched per lookup |
+| --- | --- | --- | --- |
+| 2 | 37.6 | 1.0 | 0.32 |
+| 4 | 13.0 | 2.0 | 0.34 |
+| 8 | 6.5 | 3.9 | 0.32 |
+| 16 | 3.4 | 7.6 | 0.40 |
+
+A higher fan-out merges less often (lower write amplification) but leaves more runs that a read may have to check. Bloom filters keep the actual searches per lookup low: almost all extra runs are skipped without being read.
+
+<details>
+<summary>Bloom filter sizing</summary>
+
+With m bits, n keys and k hash functions, the false-positive rate is about (1 − e<sup>−kn/m</sup>)<sup>k</sup>. It is minimised at k = (m/n) ln 2, giving a rate of about 0.6185<sup>m/n</sup>. For 1%: m/n = −ln(0.01) / (ln 2)² ≈ 9.6 bits per key and k = 7. The tests check both numbers and measure the real rate.
+</details>
+
+<Aside type="caution" title="Tombstones are not free">
+A deleted key still costs space and read time until compaction removes its tombstone. Workloads that delete heavily (queues stored in a key-value store, TTL-expired data) can make reads scan through many tombstones. Cassandra, for example, warns when a query reads too many.
+</Aside>
+
+## In the real world
+
+- **LevelDB** (Google) and **RocksDB** (Meta), embedded in many systems, including MySQL's MyRocks engine, CockroachDB (through Pebble, a RocksDB-compatible Go rewrite), TiKV and Kafka Streams state stores.
+- **Apache Cassandra, HBase and ScyllaDB**, which grew from Google's Bigtable design.
+- **Time-series and logging systems**, where writes vastly outnumber reads.
+
+## Practice
+
+- [146. LRU Cache](https://leetcode.com/problems/lru-cache/): the block cache in front of SSTables is an LRU cache.
+- [981. Time Based Key-Value Store](https://leetcode.com/problems/time-based-key-value-store/): multi-version values, the idea behind MVCC snapshots in LSM engines.
+- Change `LsmTree` to leveled compaction and rerun the experiment. How do write amplification and runs per lookup change?
+
+## Interview angle
+
+- *"Design a key-value store for a write-heavy workload."* WAL + memtable + SSTables + Bloom filters + compaction, then discuss amplification, compaction strategy, and how to serve range scans (merge iterators over memtable and SSTables).
+- *"Why are LSM writes fast?"* All disk writes are sequential appends; random writes are absorbed in memory.
+- *"What makes LSM reads slower?"* A key may be in any of several files. Bloom filters, block caches and leveled compaction limit the damage.

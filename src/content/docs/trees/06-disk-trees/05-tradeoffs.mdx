@@ -1,0 +1,65 @@
+---
+title: B+ tree or LSM tree?
+description: Read, write and space amplification, the RUM trade-off, and a decision guide for choosing a storage engine in system design interviews.
+sidebar:
+  order: 5
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** compare B+ trees and LSM trees on the three amplification metrics, choose between them for a given workload, and explain the choice in a design interview.
+
+## The RUM trade-off
+
+Athanassoulis and others (2016) observed that an access method can optimise at most two of three overheads: **R**ead, **U**pdate (write) and **M**emory (space). Every storage engine picks a point in that triangle.
+
+| | B+ tree | LSM tree (leveled) | LSM tree (size-tiered) |
+| --- | --- | --- | --- |
+| Point read | **1 path, about log<sub>B</sub> n pages** | about 1 file per level, with Bloom filters | several runs, with Bloom filters |
+| Range scan | **sequential leaves** | merge across levels | merge across many runs |
+| Write pattern | random, in place | **sequential appends** | **sequential appends** |
+| Write amplification | page size ÷ row size, plus the log | about 10 to 30 | **lowest**: about the number of tiers |
+| Space amplification | pages partly empty (often 30 to 50% free) | **low**: about 1.1 | **high**: up to 2× during merges |
+| Deletes | in place | tombstones until compaction | tombstones until compaction |
+| Latency spikes | page splits (rare and small) | compaction stalls if it falls behind | large merges |
+
+## Decision guide
+
+Choose a **B+ tree** engine (PostgreSQL, MySQL InnoDB, SQLite) when:
+
+- reads and range scans dominate, or latency must be predictable;
+- transactions update rows in place and need simple locking;
+- the data set is modest relative to memory or SSD performance.
+
+Choose an **LSM** engine (RocksDB, Cassandra, ScyllaDB, HBase) when:
+
+- the workload is write-heavy: event ingestion, logs, metrics, time series, messaging;
+- you are on media where sequential writes are much cheaper, or where reducing writes extends SSD life;
+- you can tolerate somewhat slower point reads and need good compression (immutable sorted files compress well).
+
+<Aside type="tip" title="The interview answer has three parts">
+1. Name the workload: read/write ratio, point vs range queries, data size, latency target.
+2. Choose the engine and quote the amplification trade-off you are accepting.
+3. Name the knobs: page size and fill factor for B+ trees; memtable size, compaction strategy and Bloom filter bits for LSM trees.
+</Aside>
+
+## Worked comparison: a messaging service
+
+*Store chat messages: about 100,000 writes per second, reads are "latest 50 messages in a conversation", data grows forever.*
+
+- Writes vastly outnumber reads, and data is append-mostly: LSM-friendly.
+- Reads are range scans over a key such as `(conversation_id, timestamp)`: both engines handle that, and in an LSM tree recent messages are probably still in the memtable or the newest files.
+- Old data is rarely read and compresses well in immutable files.
+
+So an LSM engine with a composite key. Large messaging systems have used Cassandra and HBase for exactly this. A B+ tree engine would also work at smaller scale; at this write rate it needs more careful sharding.
+
+## Beyond the two
+
+- **Bε-trees** (used in TokuDB and some file systems) put a buffer in each internal node, so writes are batched as they move down: a middle point between B+ trees and LSM trees.
+- **Hash-based log stores** (Bitcask, used by Riak) keep an in-memory hash of every key's position in an append-only log: one disk read per lookup, very fast writes, but no range queries and all keys must fit in memory.
+- **Learned indexes** replace upper index levels with models that predict a key's position, an active research area.
+
+## Interview angle
+
+- *"Postgres or Cassandra for this?"* Never answer with a product name first. Describe the workload, then the trade-off, then the engine.
+- *"What is write amplification, and why does it matter on SSDs?"* Extra bytes written per user byte; SSD cells wear out after a limited number of writes, and extra writes also compete with user I/O for bandwidth.
