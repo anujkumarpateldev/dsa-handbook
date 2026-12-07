@@ -1,0 +1,93 @@
+---
+title: TreeMap and TreeSet in interviews
+description: The Java ordered-map API you should know by heart, and the interview patterns where it turns a hard problem into a short one.
+sidebar:
+  order: 7
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** use Java's `TreeMap` and `TreeSet` fluently, and recognise the problems where "keep things sorted while they change" is the whole solution.
+
+## Concept
+
+In an interview you rarely write a balanced BST from scratch. You use the library one. In Java that is `TreeMap<K, V>` and `TreeSet<E>`, both red-black trees with O(log n) operations.
+
+### The API to know
+
+| Method | Returns | Meaning |
+| --- | --- | --- |
+| `floorKey(x)` / `floorEntry(x)` | key or entry, or `null` | largest key ≤ x |
+| `ceilingKey(x)` | key or `null` | smallest key ≥ x |
+| `lowerKey(x)` / `higherKey(x)` | key or `null` | strictly less / strictly greater |
+| `firstKey()` / `lastKey()` | key | min / max (throws if empty) |
+| `pollFirstEntry()` / `pollLastEntry()` | entry or `null` | remove and return min / max |
+| `headMap(x)` / `tailMap(x, true)` | view | keys < x / keys ≥ x |
+| `subMap(lo, true, hi, false)` | view | keys in [lo, hi) |
+| `descendingMap()` / `descendingKeySet()` | view | reverse order |
+| `merge(k, 1, Integer::sum)` | value | counting, as for `HashMap` |
+
+`TreeSet` has the same methods with "Key" dropped: `floor`, `ceiling`, `lower`, `higher`, `first`, `pollFirst`, `headSet`, `subSet`.
+
+<Aside type="caution" title="Traps">
+- Views (`headMap`, `subMap`) are **live**: they reflect later changes, and `size()` on them is **O(n)**, not O(1). Do not use `headMap(x).size()` as a rank query inside a loop.
+- `floorKey` returns `null` when nothing qualifies; unboxing that into an `int` throws `NullPointerException`.
+- Keys are compared with `compareTo` (or the comparator), not `equals`. Two keys that compare equal are the same key, even if `equals` says otherwise.
+- Custom comparators written as `(a, b) -> a - b` overflow for large values. Use `Integer.compare(a, b)`.
+</Aside>
+
+### Patterns
+
+| Pattern | Signal in the problem | Examples |
+| --- | --- | --- |
+| Neighbour lookup | "closest", "just before/after", "overlaps with" | 729, 220, 683, 981 |
+| Sliding window with order | "within k positions" and "within t in value" | 220, 480 |
+| Greedy on smallest remaining | "always take the smallest available" | 846, 1296 |
+| Merging intervals online | "stream of numbers or intervals", "add and query" | 352, 715, 2276 |
+| Time-versioned values | "value at time t" | 981, 1146 |
+| Sorted multiset | duplicates and removal of arbitrary values | 480, 2034 |
+
+## Code
+
+**Neighbour lookup.** A new booking can only clash with the booking that starts just before it or just after it:
+
+<JavaSource file="dsa/trees/bst/TreeMapPatterns.java" region="calendar" />
+
+**Sliding window with order.** Keep the last k values sorted; the only value that can be within t of the new one is `ceiling(x − t)`. Using `long` avoids overflow in `x − t`.
+
+<JavaSource file="dsa/trees/bst/TreeMapPatterns.java" region="nearbyAlmostDuplicate" />
+
+**Greedy on smallest remaining.**
+
+<JavaSource file="dsa/trees/bst/TreeMapPatterns.java" region="straights" />
+
+**Merging intervals online.**
+
+<JavaSource file="dsa/trees/bst/TreeMapPatterns.java" region="intervals" />
+
+## Complexity
+
+All `TreeMap` and `TreeSet` operations above are O(log n), except iteration over a view (O(k) for k elements plus O(log n) to start) and `size()` on a view (O(n)).
+
+## In the real world
+
+- **Order books** in exchanges keep bids and asks in sorted maps keyed by price; the best price is `firstKey` or `lastKey`, and matching walks with `ceiling` and `higher`.
+- **Rate limiters and session stores** keep expiry times sorted and evict everything in `headMap(now)`.
+- **Consistent hashing** places servers on a ring; to route a key, take `ceilingKey(hash(key))` in a `TreeMap` of server positions, wrapping around to `firstKey` at the end. This is one line of the classic design answer.
+
+## Practice
+
+- [729. My Calendar I](https://leetcode.com/problems/my-calendar-i/)
+- [220. Contains Duplicate III](https://leetcode.com/problems/contains-duplicate-iii/) (Hard)
+- [846. Hand of Straights](https://leetcode.com/problems/hand-of-straights/)
+- [352. Data Stream as Disjoint Intervals](https://leetcode.com/problems/data-stream-as-disjoint-intervals/) (Hard)
+- [981. Time Based Key-Value Store](https://leetcode.com/problems/time-based-key-value-store/): a `TreeMap<Integer, String>` per key and `floorEntry(timestamp)`.
+- [480. Sliding Window Median](https://leetcode.com/problems/sliding-window-median/) (Hard): two `TreeSet`s of indices ordered by value.
+- [715. Range Module](https://leetcode.com/problems/range-module/) (Hard)
+
+## Interview angle
+
+- *"Can I use TreeMap?"* Usually yes; ask. Then state the complexity of each call you use, including the view-size trap.
+- *"Implement consistent hashing."* `TreeMap<Integer, Server>` with virtual nodes; lookup is `ceilingEntry`, falling back to `firstEntry`. Adding a server moves only the keys between it and its predecessor.
+- *"Why not a sorted ArrayList with binary search?"* Lookups are O(log n), but inserts and deletes shift elements: O(n). Fine if the data rarely changes, and it is more cache-friendly; this trade-off is worth saying out loud.

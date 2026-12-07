@@ -1,0 +1,68 @@
+---
+title: Successor and predecessor
+description: Finding the next and previous key in a BST, with and without parent pointers, and building an in-order iterator.
+sidebar:
+  order: 3
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+
+**After this lesson you can** find the next larger and next smaller key in O(h), with or without parent pointers, and implement a BST iterator with O(1) amortised `next()`.
+
+## Concept
+
+The **in-order successor** of key *x* is the smallest key greater than *x*: the key that comes right after *x* in sorted order. The predecessor is the mirror image.
+
+With **parent pointers** (as in library implementations), from the node *x*:
+
+1. If *x* has a **right subtree**, the successor is the **minimum** of that subtree.
+2. Otherwise, go **up** until you arrive at a node from its **left** child. That ancestor is the successor. If you reach the root without ever coming up from the left, *x* is the maximum and has no successor.
+
+Without parent pointers, which is the usual interview setting, walk down from the root as in search. Every time you go **left** from a node, that node is bigger than *x* and is a candidate. The last candidate is the successor. This is `ceiling` with a strict comparison, and it does not even need *x* to be in the tree.
+
+In the diagram, the successor of 7 is 8 (case 2: go up until you come up from a left child), and the successor of 8 is 10 (case 1: minimum of the right subtree).
+
+<TreeViz values="[8,3,10,1,6,null,14,null,null,4,7,13]" traversal="in" />
+
+## Code
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="successor" />
+
+### An iterator: successor, one step at a time
+
+The iterator keeps the stack of the iterative in-order traversal from [Module 2](../../02-traversals/02-iterative-dfs/). The stack top is always the next key; after popping it, push the left spine of its right subtree, which is case 1 above.
+
+<JavaSource file="dsa/trees/bst/BstIterator.java" region="iterator" />
+
+## Complexity
+
+| Operation | Time | Space |
+| --- | --- | --- |
+| successor / predecessor | O(h) | O(1) |
+| iterator `next()` | O(1) amortised, O(h) worst case | O(h) stack |
+| full iteration | O(n) | O(h) |
+
+<details>
+<summary>Proof sketch: iterating the whole tree with successor costs O(n), not O(n·h)</summary>
+
+With parent pointers, iterating by repeated successor calls crosses each edge exactly twice: once going down and once coming up (the walk is exactly an Euler tour of the tree). There are n − 1 edges, so the total is O(n), even though a single call may cost O(h). The stack-based iterator does the same work: each node is pushed once and popped once.
+</details>
+
+## In the real world
+
+- **Range scans.** `SELECT ... WHERE key BETWEEN a AND b` finds `ceiling(a)` and then calls successor until passing *b*. B+ trees make this even cheaper by linking the leaves (Module 6).
+- **`TreeMap.higherKey` / `lowerKey`** are successor and predecessor; `TreeMap`'s iterators walk with parent pointers, as described above.
+- **Event simulation** and **order books** in trading systems repeatedly ask for "the next event after time t" or "the best price above p".
+
+## Practice
+
+- [285. Inorder Successor in BST](https://leetcode.com/problems/inorder-successor-in-bst/)
+- [510. Inorder Successor in BST II](https://leetcode.com/problems/inorder-successor-in-bst-ii/): with parent pointers.
+- [173. Binary Search Tree Iterator](https://leetcode.com/problems/binary-search-tree-iterator/)
+- [653. Two Sum IV - Input is a BST](https://leetcode.com/problems/two-sum-iv-input-is-a-bst/): one forward and one backward iterator, O(h) space.
+
+## Interview angle
+
+- *"Implement `hasNext` and `next` in O(h) memory, not O(n)."* The stack iterator. Mention that the tree must not change during iteration, and how Java signals that (`ConcurrentModificationException` via a modification counter).
+- *"Successor of a key that isn't in the tree?"* The top-down walk handles it naturally; the parent-pointer version needs the node first.

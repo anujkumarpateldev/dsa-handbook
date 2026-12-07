@@ -1,0 +1,86 @@
+---
+title: The BST invariant and search
+description: What makes a binary tree a binary search tree, why in-order traversal is sorted, and how search, min, max, floor and ceiling follow from one rule.
+sidebar:
+  order: 1
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** state the BST invariant precisely, prove that in-order traversal of a BST is sorted, and write search, floor and ceiling as short loops.
+
+## Concept
+
+A **binary search tree** (BST) is a binary tree whose nodes hold keys that can be compared, and which satisfies the **BST invariant**:
+
+> For every node *v*, every key in *v*'s left subtree is **less than** *v*'s key, and every key in its right subtree is **greater than** *v*'s key.
+
+Note the words *every key in the subtree*. It is not enough for each node to be greater than its left child and less than its right child. That weaker rule is the classic validation bug, covered in [Validation](../04-validation/).
+
+In this handbook keys are **distinct**. Real maps either reject duplicates or replace the value; multisets store a count per key or break ties consistently (for example, equal keys go right).
+
+### In-order traversal is sorted
+
+**Claim.** In-order traversal of a BST lists its keys in increasing order.
+
+**Proof (induction on size).** In-order lists the left subtree, then the root, then the right subtree. By induction each subtree is listed in sorted order. Every left key is smaller than the root, and every right key is larger. So the concatenation is sorted. ∎
+
+The converse is also true: a binary tree whose in-order traversal is strictly increasing is a BST. That gives a second way to validate.
+
+### Search: one comparison per level
+
+To find key *x*, start at the root. If *x* equals the node's key, done. If *x* is smaller, it can only be in the left subtree, because everything on the right is bigger. Otherwise go right. Each step goes down one level, so search costs **O(h)**.
+
+Try it below. Type a key and press **Search**: the orange path is every node compared.
+
+<TreeViz values="[8,3,10,1,6,null,14,null,null,4,7,13]" bst caption="Search, insert or delete keys. Orange shows the path the algorithm followed." />
+
+### Min, max, floor and ceiling
+
+- **Minimum:** keep going left. **Maximum:** keep going right.
+- **Floor(x)**, the largest key ≤ x: walk down as in search. Every time you go **right** from a node, that node's key is smaller than *x*, so it is the best candidate so far. The last candidate seen is the answer.
+- **Ceiling(x)**, the smallest key ≥ x: the mirror image. Record a candidate every time you go **left**.
+
+## Code
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="search" />
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="minMax" />
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="floorCeiling" />
+
+## Complexity
+
+| Operation | Time | Extra space |
+| --- | --- | --- |
+| search, min, max, floor, ceiling | O(h) | O(1) iterative |
+
+*h* ranges from ⌊log₂ n⌋ to n − 1 ([Module 1](../../01-foundations/02-height-and-node-math/)). Insert 1, 2, 3, ..., n in order and every node becomes a right child: a linked list with h = n − 1, where every operation is O(n). Keeping *h* small is what [balanced trees](../../04-balanced/) do.
+
+<details>
+<summary>Proof sketch: floor is correct</summary>
+
+Let *f* be the true floor of *x*. Every node on the search path is either smaller than *x* (we record it and go right) or larger (we go left). We never skip *f*: if *f* is in the current subtree, then at a node larger than *x*, *f* is smaller than that node so it is on the left, which is where we go; at a node smaller than *x*, either the node is *f* or *f* is larger than it, so *f* is on the right, which is where we go. So *f* is visited, and recorded. Every recorded candidate after it would have to be larger than *f* and smaller than *x*, which contradicts *f* being the floor. So the last candidate is *f*. ∎
+</details>
+
+## In the real world
+
+- **`java.util.TreeMap` and `TreeSet`**, C++'s `std::map` and `std::set`, and many language runtimes' ordered maps are BSTs (red-black trees) for exactly these queries: `floorKey`, `ceilingKey`, `firstKey`, ordered iteration.
+- **Linux's CFS scheduler** (until 2023) kept runnable tasks in a red-black tree keyed by virtual runtime and always ran the minimum. Its replacement, EEVDF, still uses an augmented red-black tree.
+- **Databases** answer `WHERE price <= 100 ORDER BY price DESC LIMIT 1` with a floor query on a B+ tree index (Module 6), the disk-friendly cousin of the BST.
+
+## Practice
+
+- [700. Search in a Binary Search Tree](https://leetcode.com/problems/search-in-a-binary-search-tree/)
+- [270. Closest Binary Search Tree Value](https://leetcode.com/problems/closest-binary-search-tree-value/): floor and ceiling in one walk.
+- [235. Lowest Common Ancestor of a BST](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-search-tree/): the first node whose key lies between the two targets.
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="lca" />
+
+## Interview angle
+
+- *"What is the complexity of BST search?"* O(h). Then say that h is O(log n) only for a balanced tree. Answering "O(log n)" without the condition is a common mark-down at senior level.
+- *"Why use a BST instead of a hash map?"* Ordered operations: floor, ceiling, range scans, min, max, in-order iteration, and rank. A hash map gives O(1) expected lookups but none of these. Also, BST performance does not depend on a good hash function or resizing.
+- *"How would you support duplicate keys?"* Store a count per node (best for a multiset), or a list of values per key, or a consistent tie rule. Say what each does to delete and rank.

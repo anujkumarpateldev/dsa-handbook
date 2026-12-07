@@ -1,0 +1,89 @@
+---
+title: Order statistics
+description: Augmenting each node with its subtree size to answer k-th smallest, rank and range-count queries in O(h).
+sidebar:
+  order: 5
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** find the k-th smallest key, the rank of a key, and the number of keys in a range in O(h), by adding one integer to each node, and you know the general recipe for augmenting a tree.
+
+## Concept
+
+A plain BST finds the k-th smallest key with an in-order walk: O(h + k). If the tree is queried often, or k is large, we can do better by storing in each node the **size of its subtree**:
+
+```
+size(v) = 1 + size(v.left) + size(v.right)        (size(null) = 0)
+```
+
+### select(k): the key with exactly k smaller keys (0-based)
+
+At node *v*, let `L = size(v.left)`. The left subtree holds the L smallest keys in *v*'s subtree.
+
+- If k < L, the answer is in the left subtree: recurse left with the same k.
+- If k = L, the answer is *v*: exactly L keys are smaller.
+- If k > L, skip the L left keys and *v* itself: recurse right with k − L − 1.
+
+### rank(x): how many keys are smaller than x
+
+Walk down as in search. Every time you go **right** from a node *v*, all of *v*'s left subtree and *v* itself are smaller than *x*: add `size(v.left) + 1`. If you find *x*, add its left subtree's size.
+
+### Counting a range
+
+The number of keys in [lo, hi] is `rank(hi) − rank(lo) + (hi present ? 1 : 0)`. Two O(h) walks.
+
+### Keeping sizes correct
+
+Every operation that changes the shape must fix sizes on the path it touched. In the recursive "return the new subtree" style, that is one line at the end of each call: recompute `size` from the children. Rotations in Module 4 do the same for the two nodes they move.
+
+<Aside type="tip" title="The augmentation recipe (CLRS chapter 14)">
+You can store any value in a node as long as it can be **computed from the node and its children alone**: subtree size, subtree sum, max, min, or the maximum endpoint in an interval tree. Then every update fixes it in O(1) per node on the changed path, and all operations stay O(h). Interval trees and many segment-tree tricks (Module 7) are this same idea.
+</Aside>
+
+## Code
+
+<JavaSource file="dsa/trees/bst/OrderStatisticTree.java" region="node" />
+
+<JavaSource file="dsa/trees/bst/OrderStatisticTree.java" region="put" />
+
+Deletion moves the successor **node** into place (Hibbard deletion), rather than copying keys:
+
+<JavaSource file="dsa/trees/bst/OrderStatisticTree.java" region="remove" />
+
+<JavaSource file="dsa/trees/bst/OrderStatisticTree.java" region="select" />
+
+<JavaSource file="dsa/trees/bst/OrderStatisticTree.java" region="rank" />
+
+The tests compare every operation against `java.util.TreeMap` (`headMap(x).size()` for rank, `subMap` for ranges) over thousands of random operations.
+
+## Complexity
+
+| Operation | Time | Notes |
+| --- | --- | --- |
+| put, remove, get | O(h) | plus O(1) per node to fix sizes |
+| select(k), rank(x), countInRange | O(h) | vs O(h + k) or O(n) without sizes |
+| Memory | one `int` per node | |
+
+## In the real world
+
+- **Leaderboards.** "What is my rank?" and "who is 1000th?" are rank and select. Redis sorted sets (`ZRANK`, `ZRANGE`) use a skip list where each forward link stores a span, which is the same augmentation idea in a different structure.
+- **Percentiles and medians** over a changing set: select(⌊n/2⌋) gives the median in O(log n) in a balanced tree.
+- **Text editors and ropes** store the length of text in each subtree, so "go to character 1,000,000" is a select query.
+- **Java's `TreeMap` does not store sizes**, so `headMap(x).size()` is O(n). When you need rank in Java, you build your own augmented tree, use a Fenwick tree over compressed keys (Module 7), or reach for a library.
+
+## Practice
+
+- [230. Kth Smallest Element in a BST](https://leetcode.com/problems/kth-smallest-element-in-a-bst/): the follow-up asks what to do if the BST is modified often. This lesson is the answer.
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="kthSmallest" />
+
+- [315. Count of Smaller Numbers After Self](https://leetcode.com/problems/count-of-smaller-numbers-after-self/) (Hard): insert from the right, ask rank before inserting. Needs a balanced tree or a Fenwick tree to be safe from sorted input.
+- [1649. Create Sorted Array through Instructions](https://leetcode.com/problems/create-sorted-array-through-instructions/) (Hard): rank of strictly smaller and strictly larger.
+- [295. Find Median from Data Stream](https://leetcode.com/problems/find-median-from-data-stream/) (Hard): usually two heaps (Module 5); an order-statistic tree also works and supports deletion.
+
+## Interview angle
+
+- *"Your kth-smallest is O(h + k). The tree changes often and k is large. Improve it."* Augment with subtree sizes; explain how insert, delete and rotations keep them correct.
+- *"What else could you store in a node?"* Anything computable from the children: subtree sum (range sums), max (interval trees). Saying "it must be derivable from the children so updates are O(1) per node" is the key insight.

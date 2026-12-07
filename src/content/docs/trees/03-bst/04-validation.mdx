@@ -1,0 +1,87 @@
+---
+title: Validation
+description: Checking the BST invariant correctly with inherited bounds or an in-order scan, the classic parent-child bug, and integer edge cases.
+sidebar:
+  order: 4
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** validate a BST correctly in O(n), explain why the "compare with children" approach is wrong, and handle the `Integer.MIN_VALUE` and `Integer.MAX_VALUE` edge cases.
+
+## Concept
+
+### The classic bug
+
+The tempting check is local: at each node, is `left.val < node.val < right.val`? That passes this tree:
+
+```
+        10
+       /  \
+      5    15
+          /  \
+         6    20
+```
+
+Each node is fine compared with its own children, but 6 is in the **right** subtree of 10 while being smaller than 10. The invariant is about **all** descendants, not just children.
+
+Press **Check BST** below to see the offending node highlighted. Then change 6 to 12 and check again.
+
+<TreeViz values="[10,5,15,null,null,6,20]" bst />
+
+### Fix 1: inherited bounds (pre-order, information flows down)
+
+Every node must lie in an open interval (lo, hi) set by its ancestors. The root may be anything: (−∞, +∞). Going left from a node with key *k* tightens the upper bound to *k*; going right tightens the lower bound to *k*. This is the "pass information down" pattern from [Module 2](../../02-traversals/01-depth-first-orders/).
+
+### Fix 2: in-order must be strictly increasing
+
+By the theorem in [lesson 1](../01-invariant-and-search/), a binary tree is a BST exactly when its in-order traversal is strictly increasing. Traverse in order and compare each key with the previous one. Using the iterative traversal makes it safe on deep trees.
+
+### Fix 3: return min and max up (post-order)
+
+Each subtree returns its minimum and maximum key; a node is valid if `left.max < key < right.min`. This is the "return information up" pattern, and it is the shape you need for harder variants such as 1373 *Maximum Sum BST in Binary Tree*, where you must evaluate every subtree.
+
+## Code
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="validate" />
+
+<Aside type="caution" title="Integer edge cases">
+A tree with a key equal to `Integer.MAX_VALUE` breaks a version that uses `int` bounds initialised to `Integer.MAX_VALUE`. Use `long` bounds as above, or nullable `Integer` bounds where `null` means "no bound". LeetCode 98 includes exactly these test cases.
+</Aside>
+
+## Complexity
+
+| Approach | Time | Extra space |
+| --- | --- | --- |
+| Bounds (recursive) | O(n) | O(h) |
+| In-order (iterative) | O(n), can stop at the first violation | O(h) |
+| Return min/max up | O(n) | O(h) |
+
+<details>
+<summary>Proof sketch: the bounds check is correct</summary>
+
+**If the check passes, the tree is a BST.** Take any node *v* and any node *u* in *v*'s left subtree. On the path from *v* down to *u*, the first step goes left from *v*, which sets the upper bound to *v*'s key, and bounds only ever tighten going down. So *u* < *v*. The right subtree is symmetric.
+
+**If the tree is a BST, the check passes.** The bounds passed to a node are keys of its ancestors that it must be smaller (or larger) than by the invariant, so it lies inside them. ∎
+</details>
+
+## In the real world
+
+- **Defensive deserialisation.** If a service loads a sorted structure from disk or the network (an index file, a cached tree), validating the invariant before using it prevents silent wrong answers from a corrupted or malicious file.
+- **Database consistency checks.** `amcheck` in PostgreSQL and `CHECK TABLE` in MySQL verify that B-tree index pages are in key order and that each child's keys fall inside the bounds given by the parent, which is the inherited-bounds check at page level.
+- **Property-based testing.** When you implement your own tree (as in [Module 4](../../04-balanced/)), call the validator after every operation in randomised tests. The tests for this handbook do exactly that.
+
+## Practice
+
+- [98. Validate Binary Search Tree](https://leetcode.com/problems/validate-binary-search-tree/)
+- [99. Recover Binary Search Tree](https://leetcode.com/problems/recover-binary-search-tree/): two keys were swapped; find them with the in-order check.
+- [1373. Maximum Sum BST in Binary Tree](https://leetcode.com/problems/maximum-sum-bst-in-binary-tree/) (Hard): return (isBST, min, max, sum) up.
+- [255. Verify Preorder Sequence in Binary Search Tree](https://leetcode.com/problems/verify-preorder-sequence-in-binary-search-tree/): bounds with a monotonic stack, O(1) extra space possible.
+
+## Interview angle
+
+- *"Is this a valid approach: check each node against its children?"* No, and have the counter-example ready.
+- *"Which of the three fixes would you use?"* Bounds for the plain question (short, clear). In-order if you also need early exit with no recursion. Post-order if the follow-up evaluates every subtree.
+- *"What about duplicates?"* State the rule first (reject, or equal keys go right) and adjust the comparisons to match it.

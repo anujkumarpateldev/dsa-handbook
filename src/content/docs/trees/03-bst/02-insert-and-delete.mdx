@@ -1,0 +1,79 @@
+---
+title: Insert and delete
+description: Inserting a new leaf, the three cases of deletion, Hibbard deletion with the successor, and why deletion slowly unbalances a tree.
+sidebar:
+  order: 2
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** insert and delete in a BST recursively and iteratively, handle all three deletion cases correctly, and explain the subtle effect deletion has on tree shape.
+
+## Concept
+
+### Insert: always a new leaf
+
+Search for the key. If it is not there, the search falls off the tree at a null pointer, and that null pointer is exactly where the key belongs. Hang a new leaf there. The invariant is preserved because the new key went left at every node bigger than it and right at every node smaller than it.
+
+A consequence: **the shape of a BST depends on the insertion order**. The keys 1 to 7 inserted as 4, 2, 6, 1, 3, 5, 7 give a perfect tree of height 2; inserted as 1, 2, ..., 7 they give a chain of height 6.
+
+### Delete: three cases
+
+Find the node *z* holding the key, then:
+
+1. **z is a leaf.** Remove it: its parent's pointer becomes null.
+2. **z has one child.** Splice *z* out: its parent points directly at *z*'s child. Everything in that child's subtree was already on the correct side of *z*'s parent, so the invariant holds.
+3. **z has two children.** We cannot splice it out, because there would be two orphaned subtrees. Instead, find *z*'s **in-order successor** *s*: the minimum of *z*'s right subtree. Copy *s*'s key into *z*, then delete *s* from the right subtree. Since *s* is a minimum, it has **no left child**, so deleting it is case 1 or 2.
+
+Why the successor works: *s* is larger than everything in *z*'s left subtree (since it came from the right) and smaller than everything else in the right subtree (since it is the minimum there). So it can sit in *z*'s place. The in-order predecessor (maximum of the left subtree) works equally well.
+
+Try it: delete **3** (two children), then **10** (one child), then **13** (a leaf).
+
+<TreeViz values="[8,3,10,1,6,null,14,null,null,4,7,13]" bst />
+
+## Code
+
+Recursive insert returns the root of the updated subtree, so the parent can reattach it. This "return the new subtree" style makes delete and later rotations (Module 4) much simpler.
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="insert" />
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="delete" />
+
+<Aside type="caution" title="Copying keys vs moving nodes">
+Copying the successor's key into *z* is fine for LeetCode, but in a real map it is a bug: any outside reference to the successor's node (an iterator, or a handle stored elsewhere) now sees the wrong key. Library code moves the successor **node** into *z*'s position instead. The `OrderStatisticTree` in the next lessons does it that way (Hibbard deletion).
+</Aside>
+
+## Complexity
+
+| Operation | Time | Extra space |
+| --- | --- | --- |
+| insert (recursive / iterative) | O(h) | O(h) / O(1) |
+| delete | O(h): one search plus one walk to the successor | O(h) recursive |
+
+<details>
+<summary>Why always deleting with the successor makes trees worse</summary>
+
+Hibbard deletion always takes the replacement from the right subtree, so repeated deletions shrink right subtrees more than left ones. Experiments (Culberson, Eppinger in the 1980s) showed that after a long run of random insertions and deletions, the average depth of a random BST grows from about O(log n) to about O(√n). Alternating between successor and predecessor, or choosing at random, largely fixes it. A balanced tree avoids the question entirely.
+</details>
+
+## In the real world
+
+- **Memory allocators** constantly ask for "the smallest free block of at least s bytes", which is a ceiling query. Doug Lea's dlmalloc keeps large free chunks in bitwise tries for this, and jemalloc has used red-black trees of free extents.
+- **Timers and schedulers.** Linux's high-resolution timers sit in a red-black tree ordered by expiry time: insert when a timer is armed, delete when it fires or is cancelled.
+- **Text editors** keep the document as a balanced tree of text pieces (a "piece table" tree in VS Code, a rope in many others) so that inserting and deleting in the middle of a large file is O(log n).
+
+## Practice
+
+- [701. Insert into a Binary Search Tree](https://leetcode.com/problems/insert-into-a-binary-search-tree/)
+- [450. Delete Node in a BST](https://leetcode.com/problems/delete-node-in-a-bst/)
+- [669. Trim a Binary Search Tree](https://leetcode.com/problems/trim-a-binary-search-tree/): delete many keys at once by dropping whole subtrees.
+
+<JavaSource file="dsa/trees/bst/BstOps.java" region="trim" />
+
+## Interview angle
+
+- *"Walk me through deleting a node with two children."* Explain why the successor has no left child. That single fact is what makes the case reduce to an easy one.
+- *"What breaks if someone else holds a reference to a node?"* Key copying changes what that reference sees. Move nodes, not keys, in library code.
+- *"How do you delete all keys in a range?"* Trim (O(n) worst case but prunes whole subtrees), or, in a balanced tree, split and join in O(log n) (treaps, Module 4).
