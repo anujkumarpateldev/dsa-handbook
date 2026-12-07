@@ -1,0 +1,118 @@
+---
+title: Module 1 practice
+description: Problems and interview questions for tree foundations, with hints and one fully worked solution.
+sidebar:
+  order: 4
+  badge:
+    text: Practice
+    variant: tip
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+Work through these with a timer: 10 minutes for warm-ups, 20 for medium, 35 for hard. Say your approach out loud before coding. Open a hint only when stuck for 5 minutes.
+
+## Problems
+
+| # | Problem | Level | Lesson |
+| --- | --- | --- | --- |
+| 1 | [104. Maximum Depth of Binary Tree](https://leetcode.com/problems/maximum-depth-of-binary-tree/) | Easy | Height |
+| 2 | [111. Minimum Depth of Binary Tree](https://leetcode.com/problems/minimum-depth-of-binary-tree/) | Easy | Height |
+| 3 | [559. Maximum Depth of N-ary Tree](https://leetcode.com/problems/maximum-depth-of-n-ary-tree/) | Easy | Representations |
+| 4 | [100. Same Tree](https://leetcode.com/problems/same-tree/) | Easy | Terminology |
+| 5 | [110. Balanced Binary Tree](https://leetcode.com/problems/balanced-binary-tree/) | Easy | Shapes |
+| 6 | [543. Diameter of Binary Tree](https://leetcode.com/problems/diameter-of-binary-tree/) | Easy | Height |
+| 7 | [958. Check Completeness of a Binary Tree](https://leetcode.com/problems/check-completeness-of-a-binary-tree/) | Medium | Shapes |
+| 8 | [222. Count Complete Tree Nodes](https://leetcode.com/problems/count-complete-tree-nodes/) | Medium (Easy on LeetCode) | Node math |
+| 9 | [96. Unique Binary Search Trees](https://leetcode.com/problems/unique-binary-search-trees/) | Medium | Node math |
+| 10 | [1361. Validate Binary Tree Nodes](https://leetcode.com/problems/validate-binary-tree-nodes/) | Medium | Representations |
+| 11 | [2196. Create Binary Tree From Descriptions](https://leetcode.com/problems/create-binary-tree-from-descriptions/) | Medium | Representations |
+| 12 | [894. All Possible Full Binary Trees](https://leetcode.com/problems/all-possible-full-binary-trees/) | Medium | Node math |
+| 13 | [1483. Kth Ancestor of a Tree Node](https://leetcode.com/problems/kth-ancestor-of-a-tree-node/) | Hard | Representations |
+
+## Hints
+
+<details>
+<summary>2. Minimum Depth</summary>
+
+`1 + min(left, right)` is wrong when one child is null: a node with one child is not a leaf. Either handle that case, or use BFS and stop at the first leaf, which is faster on wide, shallow trees.
+</details>
+
+<details>
+<summary>6. Diameter</summary>
+
+The longest path passes through some highest node *v* and goes down both sides: height(left) + height(right) + 2 edges (with height of empty = −1). Compute height post-order and update a running maximum. One pass, O(n).
+</details>
+
+<details>
+<summary>7. Completeness</summary>
+
+The BFS in the [terminology lesson](../01-terminology/): after the first null, no more non-nulls. Alternative: number nodes with the array formulas and check the largest index is n − 1.
+</details>
+
+<details>
+<summary>9. Unique BSTs</summary>
+
+Catalan recurrence: choose the root, multiply left and right counts. O(n²) DP, or the O(n) multiplicative formula.
+</details>
+
+<details>
+<summary>10. Validate Binary Tree Nodes</summary>
+
+Count in-degrees: exactly one node has in-degree 0 (the root) and every other node has in-degree exactly 1. Then check that a traversal from the root reaches all n nodes, which rules out a separate cycle.
+</details>
+
+<details>
+<summary>12. All Possible Full Binary Trees</summary>
+
+From n₀ = n₂ + 1, a full tree always has an odd number of nodes, so return empty for even n. Then recurse: for each odd left size, combine all left trees with all right trees. Memoise by n.
+</details>
+
+<details>
+<summary>13. Kth Ancestor</summary>
+
+Binary lifting: precompute `up[j][v]` = the 2<sup>j</sup>-th ancestor, with `up[j][v] = up[j-1][ up[j-1][v] ]`. Answer a query by jumping along the set bits of k. O(n log n) preprocessing, O(log n) per query.
+</details>
+
+## Worked solution: 222. Count Complete Tree Nodes
+
+The obvious answer is any traversal: O(n). The interviewer then asks: *"can you use the fact that it is complete?"*
+
+**Key fact (node math, fact 2):** a perfect tree with *L* levels has 2<sup>L</sup> − 1 nodes. In a complete tree, compare the length of the leftmost path and the rightmost path from a node. If they are equal, that subtree is perfect and we can count it in O(log n) without visiting it. Otherwise, recurse on both children.
+
+<JavaSource file="dsa/trees/foundations/CompleteTreeCount.java" region="countNodes" />
+
+**Why O(log² n).** For any node in a complete tree, at least one of its two subtrees is perfect. So at each level of recursion, one of the two calls returns immediately after its O(log n) spine walk, and only the other goes deeper. There are O(log n) levels, each costing O(log n): **O(log² n)** total, with O(log n) stack.
+
+<Aside type="tip" title="Going further">
+You can also binary search on the last level: there are up to 2<sup>h</sup> positions, and checking whether position *k* exists is one root-to-leaf walk guided by the bits of *k*. That is also O(log² n) and is a good follow-up answer if asked for a second approach.
+</Aside>
+
+## Interview and design questions
+
+These are open-ended. Write a one-paragraph answer, then compare with the notes.
+
+<details>
+<summary>1. A service stores a company org chart (5 million employees) and must answer "is A in B's reporting chain?" thousands of times per second. Design the data layout.</summary>
+
+A parent array answers it in O(depth) by walking up from A. Org charts are shallow (depth maybe 15), so that is often enough. For O(1), precompute an Euler tour: record entry time `tin[v]` and exit time `tout[v]` in one DFS, and then A is in B's subtree exactly when `tin[B] ≤ tin[A] ≤ tout[B]`. Reorganisations change the tree, so discuss rebuild cost (O(n), seconds) against query load, and whether to rebuild in batches. Binary lifting is the middle ground when you also need the k-th manager up.
+</details>
+
+<details>
+<summary>2. Why is a recursive tree algorithm risky in a production Java service, and what do you do about it?</summary>
+
+Input trees can be degenerate (user-generated nesting, comment threads, malformed JSON), and recursion depth equals height. A few thousand to tens of thousands of frames can overflow the default stack and crash the request. Options: rewrite iteratively with an explicit `ArrayDeque`; enforce a maximum depth on input (many JSON parsers do this); or run on a dedicated thread with a larger stack. Mention that the explicit stack lives on the heap and is bounded by memory, not by `-Xss`.
+</details>
+
+<details>
+<summary>3. You must store a static tree with 10⁹ nodes for fast parent and child lookups. What is the memory cost of linked Java objects vs arrays?</summary>
+
+Linked: about 24 bytes per binary node, more for general trees with a `List`, so roughly 24 to 60 GB, and the GC must trace a billion objects. Arrays: `int[] parent` is 4 GB; for children use CSR layout, `int[] firstChildOffset` plus `int[] children`, another 8 GB, all as primitive arrays that the GC does not trace inside. Off-heap or memory-mapped files are the next step. Ordering nodes by BFS or DFS number improves cache locality further.
+</details>
+
+<details>
+<summary>4. Explain to a junior engineer why "binary trees are O(log n)" is not quite right.</summary>
+
+Operations cost O(height). Height ranges from ⌊log₂ n⌋ to n − 1 depending on shape. Balanced trees (AVL, red-black, B-trees) are designed to guarantee O(log n) height; a plain BST fed sorted keys becomes a chain with O(n) height.
+</details>

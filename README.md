@@ -1,0 +1,52 @@
+# DSA Handbook
+
+A learner-built handbook of data structures and algorithms, aimed at senior and principal software engineering interviews. Every lesson covers the concept, tested Java code, complexity with a proof sketch, real-world usage, and practice problems.
+
+**Site:** https://anujkumarpateldev.github.io/dsa-handbook/ (once GitHub Pages is enabled)
+
+## What's inside
+
+| Topic | Status |
+| --- | --- |
+| Trees, Module 1: Foundations | Written |
+| Trees, Modules 2 to 8 | Outlined |
+| Graphs, DP, and more | Planned |
+
+## Project layout
+
+```
+src/content/docs/          Lessons (Markdown / MDX), one folder per topic and module
+src/components/TreeViz.astro     Interactive binary-tree diagram
+src/components/JavaSource.astro  Embeds Java from code/java/src into lessons
+code/java/src/             Java implementations (package dsa.<topic>.<module>)
+code/java/test/            Dependency-free tests for every implementation
+scripts/test-java.sh       Compiles and runs all Java tests
+astro.config.mjs           Site config and sidebar
+```
+
+## Running locally
+
+Needs Node 22+ and JDK 17+.
+
+```bash
+npm install
+npm run dev              # http://localhost:4321/dsa-handbook/
+./scripts/test-java.sh   # run all Java tests
+npm run build            # static site in dist/
+```
+
+## Adding content
+
+- New lesson: copy the [lesson template](src/content/docs/start/lesson-template.md) into the module folder.
+- New topic (for example Graphs): create `src/content/docs/graphs/`, add a sidebar group in `astro.config.mjs`, and put code in `code/java/src/dsa/graphs/`.
+- Show code with `<JavaSource file="dsa/..." region="name" />`, never by pasting it, so the site always shows tested code.
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Deploying
+
+Pushing to `main` runs the Java tests, builds the site and deploys it to GitHub Pages (`.github/workflows/deploy.yml`). One-time setup: make the repository public, then in **Settings → Pages**, set **Source** to **GitHub Actions**.
+
+## License
+
+Content: [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). Code: MIT.

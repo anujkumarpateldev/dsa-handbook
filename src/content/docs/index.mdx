@@ -1,0 +1,44 @@
+---
+title: DSA Handbook
+description: A learner-built handbook of data structures and algorithms, aimed at senior and principal engineering interviews.
+template: splash
+hero:
+  tagline: Data structures and algorithms from first principles, with tested Java code, proof sketches, real-world usage and interview practice.
+  actions:
+    - text: Start with Trees
+      link: trees/
+      icon: right-arrow
+    - text: How to use this handbook
+      link: start/how-to-use/
+      variant: minimal
+---
+
+import { Card, CardGrid } from '@astrojs/starlight/components';
+
+<CardGrid>
+  <Card title="Concept first" icon="open-book">
+    Every lesson starts with definitions and intuition, then a picture you can play with.
+  </Card>
+  <Card title="Tested Java" icon="seti:java">
+    Code on the site is pulled from `code/java`, where every sample has tests. What you read is what compiles.
+  </Card>
+  <Card title="Why it's fast" icon="approve-check">
+    Complexity comes with a short proof sketch, so you can defend the bound in an interview, not just recite it.
+  </Card>
+  <Card title="Where it's used" icon="rocket">
+    Each structure is tied to real systems (databases, kernels, browsers) because principal-level interviews ask why, not just how.
+  </Card>
+</CardGrid>
+
+## Topics
+
+| Topic | Status |
+| --- | --- |
+| [Trees](trees/) | Module 1 written, Modules 2 to 8 outlined |
+| Graphs | Planned |
+| Dynamic programming | Planned |
+| Sorting and searching | Planned |
+| Hashing | Planned |
+| System design data structures | Planned |
+
+See the [roadmap](start/roadmap/) for the full plan.

@@ -1,0 +1,136 @@
+---
+title: Height and node math
+description: The counting facts about trees (nodes per level, minimum height, leaves vs internal nodes, number of shapes) with proofs, and why they make O(log n) possible.
+sidebar:
+  order: 2
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** prove why a balanced tree has height O(log n), compute how many keys fit in a tree of a given height and fan-out, and use the leaf-counting identities that show up in puzzles and in B-tree sizing.
+
+Convention reminder: height *h* counts edges, the root is at depth 0, and *n* is the number of nodes.
+
+## Concept
+
+### 1. Nodes per level
+
+**Claim.** A binary tree has at most 2<sup>d</sup> nodes at depth *d*.
+
+**Proof (induction on d).** Level 0 holds only the root: 1 = 2⁰. If level *d* holds at most 2<sup>d</sup> nodes, each has at most 2 children, so level *d* + 1 holds at most 2 · 2<sup>d</sup> = 2<sup>d+1</sup>. ∎
+
+### 2. Nodes in a tree of height h
+
+**Claim.** A binary tree of height *h* has at most 2<sup>h+1</sup> − 1 nodes.
+
+**Proof.** Sum the levels: 1 + 2 + 4 + ... + 2<sup>h</sup> = 2<sup>h+1</sup> − 1. Equality holds exactly when every level is full, which is the definition of a **perfect** tree.
+
+### 3. Minimum height is ⌊log₂ n⌋
+
+From fact 2, n ≤ 2<sup>h+1</sup> − 1 < 2<sup>h+1</sup>, so log₂ n < h + 1, so h > log₂ n − 1. Since *h* is an integer, **h ≥ ⌊log₂ n⌋**. A complete tree achieves this bound, so it is tight.
+
+The maximum height is n − 1, a degenerate chain. So **the height of a binary tree with n nodes lies between ⌊log₂ n⌋ and n − 1**. All of the work in Module 4 (AVL, red-black trees) is about staying near the bottom of that range.
+
+<Aside type="tip" title="Make it concrete">
+A perfectly balanced tree holding every person on Earth (about 8 billion, which is less than 2³³) has height 32. A lookup is at most 33 comparisons. A chain of the same people needs up to 8 billion.
+</Aside>
+
+### 4. Leaves = two-child nodes + 1
+
+Let n₀, n₁, n₂ be the number of nodes with 0, 1 and 2 children.
+
+**Claim.** In any non-empty binary tree, **n₀ = n₂ + 1**.
+
+**Proof (count edges two ways).** Every node except the root has exactly one parent edge, so there are n − 1 = n₀ + n₁ + n₂ − 1 edges. Counting edges by children instead gives n₁ + 2n₂ edges. Setting the two equal: n₀ + n₁ + n₂ − 1 = n₁ + 2n₂, so n₀ = n₂ + 1. ∎
+
+Consequences:
+- In a **full** tree (n₁ = 0), leaves L and internal nodes I satisfy **L = I + 1**, and n = 2L − 1. A knockout tournament with 64 teams has 63 matches.
+- A binary tree with *n* nodes has **n + 1 null child pointers**: there are 2n pointer slots and only n − 1 are used by edges. Threaded trees and Morris traversal (Module 2) reuse those spare pointers.
+
+For a full *k*-ary tree the same argument gives L = (k − 1)·I + 1.
+
+### 5. Fan-out: k-ary trees
+
+A *k*-ary tree of height *h* holds at most 1 + k + k² + ... + k<sup>h</sup> = (k<sup>h+1</sup> − 1)/(k − 1) nodes, so its minimum height is about log_k n = log₂ n / log₂ k.
+
+Higher fan-out means a shorter tree. This is the whole idea behind B-trees (Module 6): with k = 500 and h = 3, one tree indexes about 500⁴ ≈ 62.5 billion keys, and a lookup reads only 4 disk pages.
+
+### 6. How many binary tree shapes are there?
+
+Let C(n) be the number of structurally different binary trees with *n* nodes. Pick a root; *i* nodes go to the left subtree and n − 1 − i to the right:
+
+C(0) = 1, &nbsp; C(n) = Σ C(i) · C(n − 1 − i), summed over i = 0 … n − 1
+
+These are the **Catalan numbers**: 1, 1, 2, 5, 14, 42, 132, ... with closed form C(n) = (2n choose n)/(n + 1), which grows like 4ⁿ / (n<sup>1</sup>.5 √π).
+
+This is LeetCode 96 *Unique Binary Search Trees*: each shape can be labelled as a BST in exactly one way, so the answer is C(n).
+
+For comparison, the number of distinct **labelled, unrooted** trees on *n* vertices is n<sup>n−2</sup> (Cayley's formula).
+
+<TreeViz values="[1,2,3,4,5,6,7,8]" caption="A complete tree with 8 nodes. Height 3 = ⌊log₂ 8⌋. Remove the last node and the height drops to 2." />
+
+## Code
+
+The formulas, written so the test suite can check them against brute force:
+
+<JavaSource file="dsa/trees/foundations/TreeMath.java" region="catalan" />
+
+Height, recursively (post-order: combine the children's answers):
+
+<JavaSource file="dsa/trees/foundations/TreeMetrics.java" region="height" />
+
+Height without recursion, by counting BFS levels. Use this when the tree could be very deep:
+
+<JavaSource file="dsa/trees/foundations/TreeMetrics.java" region="heightIterative" />
+
+Depth of a node, passing depth down (pre-order):
+
+<JavaSource file="dsa/trees/foundations/TreeMetrics.java" region="depthOf" />
+
+## Complexity
+
+| Operation | Time | Space |
+| --- | --- | --- |
+| `height` recursive | O(n) | O(h): from O(log n) up to O(n) |
+| `heightIterative` | O(n) | O(w), w = max width: up to about n/2 for a complete tree |
+| `depthOf` | O(n) | O(h) |
+| `catalan` (multiplicative) | O(n) big-integer multiplications | O(1) big integers |
+| `catalanDp` | O(n²) | O(n) |
+
+<details>
+<summary>Why is the multiplicative Catalan formula exact?</summary>
+
+From the closed form, C(i+1)/C(i) = 2(2i + 1)/(i + 2). Multiplying first and then dividing always gives an integer because the result is C(i+1), which is an integer. Dividing first would lose precision. Using `BigInteger` avoids overflow: C(36) already exceeds `Long.MAX_VALUE`.
+</details>
+
+<Aside type="note" title="Recursion vs BFS is a space trade-off, not a speed one">
+Both are O(n) time. Recursion uses O(h) space, which is small for a balanced tree and huge for a chain. BFS uses O(width), which is large for a bushy, balanced tree and small for a chain. Neither is always better.
+</Aside>
+
+## In the real world
+
+- **Database indexes.** PostgreSQL and MySQL InnoDB B+ tree pages hold hundreds of keys, so a table of a billion rows needs an index only 3 or 4 levels deep. The first levels stay cached in memory, so a lookup is often one or two disk reads. That is fact 5 in action.
+- **Bitcoin and Git.** A Merkle tree over *n* transactions has height ⌈log₂ n⌉, so proving one transaction is in a block takes only about log₂ n hashes, not n.
+- **Sports brackets and tournament sort.** A 2<sup>k</sup> team knockout is a perfect tree: 2<sup>k</sup> − 1 games and k rounds.
+- **Huffman coding** (gzip, JPEG) builds a full binary tree, so it has exactly (symbols − 1) internal nodes.
+
+## Practice
+
+- [104. Maximum Depth of Binary Tree](https://leetcode.com/problems/maximum-depth-of-binary-tree/): counts nodes, not edges.
+- [111. Minimum Depth of Binary Tree](https://leetcode.com/problems/minimum-depth-of-binary-tree/): the trap is a node with one child.
+- [96. Unique Binary Search Trees](https://leetcode.com/problems/unique-binary-search-trees/): Catalan.
+- [222. Count Complete Tree Nodes](https://leetcode.com/problems/count-complete-tree-nodes/): use fact 2 to beat O(n). Worked solution on the [practice page](../04-practice/).
+
+Pencil and paper:
+
+1. A full binary tree has 50 leaves. How many nodes does it have? <details><summary>Answer</summary>I = L − 1 = 49, so n = 99.</details>
+2. What is the maximum number of nodes in a ternary tree of height 3? <details><summary>Answer</summary>(3⁴ − 1)/2 = 40.</details>
+3. A B-tree has fan-out 256. What height is needed for 2³² keys? <details><summary>Answer</summary>256 = 2⁸, so log₂₅₆(2³²) = 4: about 4 levels (height 3 to 4 depending on leaf capacity).</details>
+
+## Interview angle
+
+- *"Prove BST search is O(log n)."* It is not, in general. It is O(h), and h is O(log n) only if the tree is kept balanced. Interviewers listen for that correction.
+- *"Why do databases use B-trees, not red-black trees?"* Both are O(log n), but the base of the logarithm and the cost per level differ. An SSD read costs about 10⁵ times as much as a comparison in memory, and a spinning disk about 10⁷ times, so a tree with fan-out 500 and height 4 beats one with fan-out 2 and height 30. You will build this in Module 6.
+- *"How many null pointers are there in a binary tree with n nodes?"* n + 1, and you should be able to prove it with the edge-counting argument above.

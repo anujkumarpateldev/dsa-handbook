@@ -1,0 +1,155 @@
+---
+title: Representations
+description: Five ways to store a tree in memory (linked nodes, implicit arrays, parent arrays, adjacency lists, left-child right-sibling) and how to choose between them.
+sidebar:
+  order: 3
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** pick the right in-memory layout for a tree problem, convert between layouts, and explain the memory and cache trade-offs, which is the part principal-level interviews care about.
+
+## Concept
+
+The same logical tree can be stored in very different ways. The right one depends on which questions you need to answer quickly: *"what are v's children?"*, *"who is v's parent?"*, *"is this tree complete?"*, *"how much memory per node?"*.
+
+### 1. Linked nodes
+
+Each node is an object with pointers to its children, and optionally to its parent. This is the default for binary trees and BSTs.
+
+```java
+class TreeNode { int val; TreeNode left, right; }            // binary
+class Node { int val; Node parent; List<Node> children; }   // general tree
+```
+
+- Flexible: any shape, cheap insertion and deletion.
+- Children in O(1). Parent in O(1) only if you store a parent pointer, which every balanced-tree library does (rotations and successor need it).
+- Costs memory and cache locality. On a 64-bit JVM with compressed pointers, a `TreeNode` is about 24 bytes: 12 for the object header, 4 for the `int`, and 4 for each reference. The payload is 4 of those bytes. Nodes are scattered around the heap, so walking the tree causes cache misses.
+
+### 2. Implicit array (heap layout)
+
+Store the root at index 0. For the node at index *i*:
+
+- left child at **2i + 1**
+- right child at **2i + 2**
+- parent at **⌊(i − 1)/2⌋**
+- level ⌊log₂(i + 1)⌋
+
+No pointers at all: the shape is implied by the positions. This works perfectly for a **complete** tree, which fills indices 0 to n − 1 with no gaps. For any other shape, missing nodes leave holes; a chain of *n* nodes going right needs 2ⁿ − 1 slots.
+
+<details>
+<summary>Why the index formulas work</summary>
+
+Level *d* occupies indices 2<sup>d</sup> − 1 through 2<sup>d+1</sup> − 2 (there are 2<sup>d</sup> − 1 nodes above it, from fact 2 in the [previous lesson](../02-height-and-node-math/)). If *i* is the *j*-th node on level *d* (counting from 0), then i = 2<sup>d</sup> − 1 + j. Its left child is the 2j-th node on level d + 1, at index 2<sup>d+1</sup> − 1 + 2j = 2(2<sup>d</sup> − 1 + j) + 1 = 2i + 1. The right child is the next index, 2i + 2. Inverting both gives the parent formula.
+
+With 1-based indexing the formulas are even simpler (2i, 2i + 1, ⌊i/2⌋), which is why many textbooks and segment-tree implementations leave index 0 unused.
+</details>
+
+Try it below: click a node to see its array slot. Then try `[1,null,2,null,3]` to see how a skewed tree wastes space.
+
+<TreeViz values="[10,20,30,40,50,null,60]" showArray caption="Gaps in the array (dashed) are wasted slots. A complete tree has none." />
+
+### 3. Parent array
+
+For nodes numbered 0 to n − 1, store a single array where `parent[v]` is v's parent and the root has −1.
+
+- One `int` per node: the most compact format.
+- Parent in O(1), path to the root in O(depth).
+- Children need a scan of the whole array, so convert to child lists once if you need them.
+- This is exactly how **union-find** stores its forest (Module 7), and it is a common input format (LeetCode 1361, 1483, 2246).
+
+### 4. Edge list and adjacency list
+
+Many tree problems give you an unrooted tree as `n` and a list of `n − 1` edges, and you build an adjacency list (`List<List<Integer>>`). It is just a graph, so it is the most general format: you choose the root yourself, and you can reroot it later. To turn it into a rooted tree, run a DFS or BFS from the root you chose and record each node's parent.
+
+### 5. Left-child, right-sibling (LCRS)
+
+Any general tree can be stored as a binary tree:
+
+- `left` points to the node's **first child**
+- `right` points to its **next sibling**
+
+Every node then has exactly two pointers however many children it has, so nodes have a fixed size. The cost is that reaching the *k*-th child takes O(k) steps.
+
+```
+      1                 1
+    / | \              /
+   2  3  4    →       2 ─→ 3 ─→ 4
+  / \     \          /           /
+ 5   6     7        5 ─→ 6      7
+```
+
+The browser DOM exposes exactly this view: `firstChild` and `nextSibling`. Pairing heaps and binomial heaps are stored this way too.
+
+### Choosing a representation
+
+| | Children of v | Parent of v | Memory per node | Best for |
+| --- | --- | --- | --- | --- |
+| Linked nodes | O(1) | O(1) with parent pointer | 3 to 4 words | BSTs, balanced trees, any changing shape |
+| Implicit array | O(1) by arithmetic | O(1) by arithmetic | 1 slot, but gaps if not complete | Heaps, segment trees, Fenwick trees |
+| Parent array | O(n) scan | O(1) | 1 `int` | Union-find, ancestor queries, compact storage |
+| Adjacency list | O(degree) | O(1) once rooted | about 2 entries per edge | Unrooted input, rerooting, graph algorithms |
+| LCRS | O(k) for the k-th | O(1) with parent pointer | 2 to 3 words | General trees with fixed-size nodes |
+
+## Code
+
+Index arithmetic for the implicit layout. `levelOf` uses the bit trick for ⌊log₂ x⌋:
+
+<JavaSource file="dsa/trees/foundations/ArrayBinaryTree.java" region="indexMath" />
+
+Copying a linked tree into an array. Note the capacity: it is set by the height, not by the number of nodes.
+
+<JavaSource file="dsa/trees/foundations/ArrayBinaryTree.java" region="fromLinked" />
+
+Parent array to child lists, and finding the root:
+
+<JavaSource file="dsa/trees/foundations/Representations.java" region="parentArray" />
+
+Rooting an edge list. This also validates that the input is really a tree:
+
+<JavaSource file="dsa/trees/foundations/Representations.java" region="edgeList" />
+
+General tree to LCRS binary tree and back:
+
+<JavaSource file="dsa/trees/foundations/Representations.java" region="lcrs" />
+
+## Complexity
+
+| Conversion | Time | Space |
+| --- | --- | --- |
+| Linked to implicit array | O(n) | O(2<sup>h+1</sup>): O(n) only for complete trees |
+| Parent array to child lists | O(n) | O(n) |
+| Edge list to parent array | O(n) | O(n) |
+| General tree to LCRS and back | O(n) | O(n) output, O(h) recursion |
+
+<details>
+<summary>Proof sketch: a complete tree in array form has no gaps</summary>
+
+A complete tree with *n* nodes has every level above the last full, and the last level filled from the left. Levels 0 to h − 1 fill indices 0 to 2<sup>h</sup> − 2. The last level's nodes are the leftmost ones, so they take the first consecutive indices starting at 2<sup>h</sup> − 1. So the nodes occupy exactly indices 0 to n − 1. The converse also holds: if the nodes occupy exactly 0 to n − 1, the tree is complete. That gives a second O(n) completeness check: number the nodes by these formulas and check that the largest index is n − 1.
+</details>
+
+## In the real world
+
+- **`java.util.PriorityQueue`** stores its binary heap in a plain `Object[]` using the implicit layout, and so do the heaps in Python's `heapq` and C++'s `std::priority_queue`.
+- **The Linux kernel's red-black tree** (`struct rb_node`) is linked, with a parent pointer. It packs the node's colour into the low bit of the parent pointer to save a word per node.
+- **The DOM** uses linked nodes with `parentNode`, `firstChild` and `nextSibling`, which is the LCRS layout.
+- **Union-find** in Kruskal's algorithm, network connectivity and image segmentation is a parent array.
+- **Git** stores directory trees as content-addressed objects: each tree object lists its children's hashes. That is a linked representation where "pointers" are SHA hashes, which makes it a Merkle tree (Module 7).
+- **Cache-friendly search trees.** Production systems sometimes store a static search tree in array order (the "Eytzinger layout") so that the CPU can prefetch the next levels. It can beat binary search on a sorted array by a wide margin for large arrays.
+
+## Practice
+
+- [1361. Validate Binary Tree Nodes](https://leetcode.com/problems/validate-binary-tree-nodes/): child arrays in, check it is one tree.
+- [559. Maximum Depth of N-ary Tree](https://leetcode.com/problems/maximum-depth-of-n-ary-tree/)
+- [1483. Kth Ancestor of a Tree Node](https://leetcode.com/problems/kth-ancestor-of-a-tree-node/): parent array plus binary lifting.
+- [2196. Create Binary Tree From Descriptions](https://leetcode.com/problems/create-binary-tree-from-descriptions/): find the root from edges.
+
+More, with hints, on the [practice page](../04-practice/).
+
+## Interview angle
+
+- *"You need to store a billion-node read-mostly tree. What layout?"* Not linked objects: at about 24 bytes or more per node plus a `List` per node, that is tens of gigabytes and the GC has to trace every object. Use flat arrays (parent array, or child-offset arrays in a CSR layout: `firstChild[v]` and a packed `children[]`), memory-mapped from disk if needed.
+- *"Why does a heap use an array but a BST does not?"* A heap's shape is always complete, so the array has no gaps and the arithmetic replaces pointers. A BST's shape depends on the keys and changes with rotations, so an array would have gaps and would need to move whole subtrees on every rotation.
+- *"How do you serialise a tree to send over the network?"* The level-order format used on this site, pre-order with null markers, or a parent array. Discuss size, streaming, and whether you need the reader to rebuild the shape exactly. Module 2 covers serialisation in depth.

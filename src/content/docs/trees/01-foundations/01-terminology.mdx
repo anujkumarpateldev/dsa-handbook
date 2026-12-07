@@ -1,0 +1,154 @@
+---
+title: Terminology and tree shapes
+description: The vocabulary of trees, what makes a graph a tree, and the shape classes (full, complete, perfect, balanced) that every later module depends on.
+sidebar:
+  order: 1
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** define every term an interviewer might use about trees, tell full, complete, perfect and balanced trees apart, and check each property in code.
+
+## Concept
+
+### What is a tree?
+
+A **tree** is a set of **nodes** connected by **edges** such that there is exactly one path between any two nodes. A **rooted tree** picks one node as the **root**; every edge then points away from it, which gives us parents and children.
+
+In graph terms, for an undirected graph *G* with *n* nodes, these statements are all equivalent. Any one of them makes *G* a tree:
+
+1. *G* is connected and has no cycles.
+2. *G* is connected and has exactly *n* − 1 edges.
+3. *G* has no cycles and has exactly *n* − 1 edges.
+4. There is exactly one simple path between every pair of nodes.
+5. *G* is connected, and removing any edge disconnects it (it is *minimally* connected).
+6. *G* has no cycles, and adding any edge creates one (it is *maximally* acyclic).
+
+<details>
+<summary>Proof sketch: why a connected acyclic graph has exactly n − 1 edges</summary>
+
+By induction on *n*. One node, zero edges: true. For *n* > 1, a finite acyclic graph has a **leaf** (a node of degree 1): walk any longest path; its end node cannot have another neighbour, or the path would be longer or close a cycle. Remove that leaf and its single edge. What remains is still connected and acyclic with *n* − 1 nodes, so by induction it has *n* − 2 edges. Put the leaf back: *n* − 1 edges.
+
+This is the fact behind LeetCode 261 *Graph Valid Tree*: check *n* − 1 edges and connectivity, and you are done.
+</details>
+
+A **forest** is a set of disjoint trees. Remove the root of a tree and its subtrees form a forest.
+
+### Vocabulary
+
+| Term | Meaning |
+| --- | --- |
+| Root | The only node with no parent. |
+| Parent, child | If an edge joins *u* and *v* and *u* is closer to the root, *u* is the parent of *v*. |
+| Siblings | Nodes with the same parent. |
+| Leaf (external node) | A node with no children. |
+| Internal node | A node with at least one child. |
+| Ancestor, descendant | *u* is an ancestor of *v* if *u* lies on the path from the root to *v*. Every node is its own ancestor and descendant; "proper" excludes itself. |
+| Subtree of *v* | *v* and all its descendants. |
+| Degree of a node | The number of children (in a rooted tree). |
+| Depth of *v* | Edges from the root to *v*. The root has depth 0. |
+| Level *d* | All nodes at depth *d*. |
+| Height of *v* | Edges on the longest downward path from *v* to a leaf. A leaf has height 0. |
+| Height of a tree | Height of its root. The empty tree has height −1 by convention. |
+| Lowest common ancestor (LCA) | The deepest node that is an ancestor of both *u* and *v*. |
+| Ordered tree | Children have a defined order (first, second, ...). Binary trees are ordered: left is not the same as right. |
+| *k*-ary tree | Every node has at most *k* children. Binary means *k* = 2. |
+
+<Aside type="caution" title="Height: edges or nodes?">
+This handbook counts **edges**. LeetCode 104 *Maximum Depth of Binary Tree* counts **nodes**, so its answer is our height + 1. Say which convention you use at the start of an interview answer; it avoids off-by-one arguments later.
+</Aside>
+
+### Shapes of binary trees
+
+These words are used loosely in many sources. Here are the precise definitions used in this handbook, which match CLRS and most interviewers.
+
+| Shape | Definition | Why it matters |
+| --- | --- | --- |
+| **Full** (proper, strict) | Every node has 0 or 2 children. | Expression trees and Huffman trees are full. Leaves = internal nodes + 1. |
+| **Complete** | Every level is full except possibly the last, which is filled from the left. | Exactly the shape a binary heap has. Fits in an array with no gaps. |
+| **Perfect** | All internal nodes have 2 children and all leaves are at the same depth. | Has exactly 2<sup>h+1</sup> − 1 nodes. Segment trees are often padded to this. |
+| **Height-balanced** | At every node, the heights of the left and right subtrees differ by at most 1. | Guarantees height O(log n). The AVL invariant. |
+| **Degenerate** (skewed) | Every internal node has exactly one child. | It is a linked list. Height n − 1. The worst case for an unbalanced BST. |
+
+Every perfect tree is both full and complete. A complete tree need not be full, and a full tree need not be complete. Try these in the diagram below:
+
+- `[1,2,3,4,5,6,7]`: perfect, so also full, complete and balanced.
+- `[1,2,3,4,5,6]`: complete but not full (node 3 has one child).
+- `[1,2,3,null,null,4,5]`: full but not complete (a gap on the left of the last level).
+- `[1,2,null,3]`: a degenerate chain, not balanced.
+
+<TreeViz values="[1,2,3,4,5,null,6,7]" caption="Click a node to see its depth, height and subtree. Edit the array to try the examples above." />
+
+## Code
+
+Every lesson uses this node type, which is the same shape LeetCode uses:
+
+<JavaSource file="dsa/trees/foundations/TreeNode.java" />
+
+To get trees into tests quickly, we build them from LeetCode's level-order format. A queue holds nodes whose children have not been assigned yet:
+
+<JavaSource file="dsa/trees/foundations/TreeBuilder.java" region="fromLevelOrder" />
+
+### Checking shapes
+
+**Full**: a direct recursive translation of the definition.
+
+<JavaSource file="dsa/trees/foundations/TreeMetrics.java" region="isFull" />
+
+**Complete**: do a BFS that also enqueues null children. In a complete tree, all the nulls come at the end of the level order. So once you dequeue a null, any later non-null node means the tree is not complete.
+
+<JavaSource file="dsa/trees/foundations/TreeMetrics.java" region="isComplete" />
+
+**Balanced**: the obvious version calls `height()` at every node, which repeats work. Instead, compute height bottom-up (post-order) and use a sentinel value to report imbalance as soon as it is found.
+
+<JavaSource file="dsa/trees/foundations/TreeMetrics.java" region="isBalanced" />
+
+## Complexity
+
+| Check | Time | Extra space |
+| --- | --- | --- |
+| `isFull` | O(n) | O(h) recursion stack |
+| `isComplete` | O(n) | O(w) queue, where w is the maximum width (up to about n/2) |
+| `isBalanced` (single pass) | O(n) | O(h) |
+| `isBalanced` (naive: call `height()` at every node) | O(n log n) if balanced, O(n²) if skewed | O(h) |
+
+<details>
+<summary>Proof sketch: the naive balanced check</summary>
+
+The naive version computes `height(v)` for every node *v*, and each call costs the size of *v*'s subtree. So the total cost is the sum of all subtree sizes. Each node is counted once for each of its ancestors, so that sum equals Σ (depth(v) + 1) over all nodes.
+
+- In a balanced tree every depth is at most log n, so the total is O(n log n).
+- In a chain, depths are 0, 1, ..., n − 1, so the total is n(n+1)/2 = O(n²).
+
+The single-pass version visits each node once and does O(1) work there: O(n).
+</details>
+
+<Aside type="tip" title="Stack depth in Java">
+Recursive code uses O(h) stack. On a degenerate tree with about 10,000 or more nodes, the default JVM thread stack (often 512 KB to 1 MB) can throw `StackOverflowError`. Saying this unprompted, and offering an iterative version, is a strong signal in a senior interview.
+</Aside>
+
+## In the real world
+
+- **The DOM.** Every web page is a tree of elements. CSS selectors such as `div > p` are queries about parent and child, and browser layout computes many sizes bottom-up from children, like a post-order traversal.
+- **File systems.** Directories form a tree (hard links to directories are banned on most Unix systems precisely to keep it acyclic). `du` computes subtree sizes.
+- **Compilers.** Source code is parsed into an abstract syntax tree. Expression trees are full binary trees: operators are internal nodes and operands are leaves.
+- **Organisation charts, category taxonomies, comment threads** are all rooted trees; "everyone who reports up to X" is a subtree query.
+- **Heaps** rely on the complete shape so they can live in an array with no pointers (see [Representations](../03-representations/)).
+- **AVL and red-black trees** maintain a balance invariant so every operation is O(log n). Java's `TreeMap` is a red-black tree.
+
+## Practice
+
+See the [Module 1 practice page](../04-practice/) for the full set. Warm-ups for this lesson:
+
+- [104. Maximum Depth of Binary Tree](https://leetcode.com/problems/maximum-depth-of-binary-tree/)
+- [110. Balanced Binary Tree](https://leetcode.com/problems/balanced-binary-tree/)
+- [958. Check Completeness of a Binary Tree](https://leetcode.com/problems/check-completeness-of-a-binary-tree/)
+
+## Interview angle
+
+- *"Is a linked list a tree?"* Yes: a degenerate one. That is exactly why an unbalanced BST degrades to O(n).
+- *"Height or depth: which is defined top-down?"* Depth is measured from the root down; height is measured from the leaves up. Depth is naturally computed pre-order (pass it down); height post-order (return it up).
+- *"Why does the balanced check use a sentinel instead of a separate boolean?"* It keeps one return value and stops early. Discussing alternatives (a small result class, an `int[]` holder) shows you weigh readability against allocation.
+- *"Your recursive solution got a 100k-node skewed tree in production. What happens?"* Stack overflow. Fix with an explicit stack or BFS, or by running on a thread with a bigger stack (`new Thread(null, task, "name", 64 << 20)`), and know the trade-offs of each.

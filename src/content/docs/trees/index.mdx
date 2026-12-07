@@ -1,0 +1,30 @@
+---
+title: Trees
+description: An 8-module course on trees, from definitions to B-trees, segment trees and interview patterns.
+---
+
+import { LinkCard, CardGrid, Card } from '@astrojs/starlight/components';
+
+Trees are the most common non-linear structure in software. File systems, databases, compilers, browsers, network routers and blockchains all rely on them. In interviews, trees are where recursion, invariants and complexity reasoning are tested together.
+
+This course runs from first definitions to the structures inside production databases. Every lesson follows the [lesson template](../start/lesson-template/): concept, Java code, complexity with a proof sketch, real-world usage, and practice.
+
+## Modules
+
+<LinkCard title="1. Foundations" href="01-foundations/01-terminology/" description="Terminology, shape classes, height and node-count math, and how trees are stored in memory." />
+<LinkCard title="2. Traversals" href="02-traversals/" description="Pre/in/post-order recursively and with an explicit stack, level-order BFS, Morris O(1)-space traversal, serialisation." />
+<LinkCard title="3. Binary search trees" href="03-bst/" description="Search, insert, delete, successor, validation, order statistics, why random BSTs are O(log n) on average." />
+<LinkCard title="4. Balanced trees" href="04-balanced/" description="AVL rotations, red-black invariants, treaps and splay trees, and which one production systems choose." />
+<LinkCard title="5. Heaps and priority queues" href="05-heaps/" description="Binary heaps, O(n) heapify proof, d-ary heaps, top-k, merging k lists, median maintenance." />
+<LinkCard title="6. Disk-based trees" href="06-disk-trees/" description="B-trees, B+ trees, LSM trees: why databases use them, write amplification, fan-out math." />
+<LinkCard title="7. Specialised trees" href="07-specialised/" description="Trie, segment tree, Fenwick tree, interval tree, quadtree and R-tree, Merkle tree, union-find, suffix structures." />
+<LinkCard title="8. Interview patterns" href="08-interview-patterns/" description="About 60 problems grouped by pattern, plus system-design questions that hinge on tree choices." />
+
+## Prerequisites
+
+- Comfort with recursion and Java basics (classes, generics, `ArrayDeque`).
+- Big-O notation. The [math cheat sheet](../reference/math/) covers the sums and logs used here.
+
+## How long it takes
+
+At about an hour a day, plan on two to three weeks per module for modules 1 to 5, and longer for 6 and 7. Module 8 is for revision: come back to it repeatedly.

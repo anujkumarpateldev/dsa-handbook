@@ -1,0 +1,422 @@
+---
+/**
+ * Interactive binary-tree visualiser.
+ *
+ * Usage in MDX:
+ *   import TreeViz from '~/components/TreeViz.astro';
+ *   <TreeViz values="[1,2,3,null,5]" />
+ *
+ * Props
+ *   values    Level-order array (LeetCode style), `null` for a missing child.
+ *   editable  Show an input so readers can type their own tree. Default true.
+ *   showArray Show the array (heap-style) representation under the tree. Default false.
+ *   caption   Optional caption under the figure.
+ *
+ * Clicking a node shows its depth, height, subtree size, parent and its
+ * index in the array representation. The panel also classifies the whole
+ * tree (full / complete / perfect / height-balanced).
+ */
+interface Props {
+  values: string;
+  editable?: boolean;
+  showArray?: boolean;
+  caption?: string;
+}
+const { values, editable = true, showArray = false, caption } = Astro.props;
+---
+
+<tree-viz data-values={values} data-show-array={showArray ? 'true' : 'false'} class="not-content">
+  <figure class="tv">
+    {
+      editable && (
+        <form class="tv-form">
+          <label>
+            Level-order array
+            <input class="tv-input" type="text" value={values} spellcheck="false" aria-label="Level-order array" />
+          </label>
+          <button type="submit">Draw</button>
+          <button type="button" class="tv-random">Random</button>
+        </form>
+      )
+    }
+    <p class="tv-error" role="alert" hidden></p>
+    <div class="tv-canvas" role="img" aria-label="Binary tree diagram"></div>
+    <div class="tv-array"></div>
+    <dl class="tv-stats"></dl>
+    {caption ? <figcaption>{caption}</figcaption> : <p class="tv-hint">Click a node to inspect it.</p>}
+  </figure>
+</tree-viz>
+
+<script>
+  type Node = { val: string; left: Node | null; right: Node | null; idx: number; parent: Node | null };
+
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const R = 18; // node radius
+  const DX = 44; // horizontal spacing per in-order slot
+  const DY = 64; // vertical spacing per level
+
+  /** Parse "[1,2,null,3]" into a tree; idx = position in the complete-array layout. */
+  function parse(text: string): Node | null {
+    const raw = text.trim().replace(/^\[|\]$/g, '').trim();
+    if (!raw) return null;
+    const tokens = raw.split(',').map((t) => t.trim());
+    if (tokens.length > 63) throw new Error('Please keep it to 63 entries or fewer.');
+    const mk = (v: string, idx: number, parent: Node | null): Node | null =>
+      v === 'null' || v === '' ? null : { val: v.replace(/^"|"$/g, ''), left: null, right: null, idx, parent };
+    const root = mk(tokens[0], 0, null);
+    if (!root) return null;
+    const queue: Node[] = [root];
+    let i = 1;
+    while (queue.length && i < tokens.length) {
+      const cur = queue.shift()!;
+      cur.left = mk(tokens[i++] ?? 'null', 2 * cur.idx + 1, cur);
+      if (cur.left) queue.push(cur.left);
+      if (i < tokens.length) {
+        cur.right = mk(tokens[i++], 2 * cur.idx + 2, cur);
+        if (cur.right) queue.push(cur.right);
+      }
+    }
+    return root;
+  }
+
+  const height = (n: Node | null): number => (n ? 1 + Math.max(height(n.left), height(n.right)) : -1);
+  const size = (n: Node | null): number => (n ? 1 + size(n.left) + size(n.right) : 0);
+  const depth = (n: Node): number => (n.parent ? 1 + depth(n.parent) : 0);
+
+  function all(root: Node | null): Node[] {
+    const out: Node[] = [];
+    const walk = (n: Node | null) => {
+      if (!n) return;
+      out.push(n);
+      walk(n.left);
+      walk(n.right);
+    };
+    walk(root);
+    return out;
+  }
+
+  function classify(root: Node | null) {
+    const nodes = all(root);
+    const n = nodes.length;
+    const h = height(root);
+    const full = nodes.every((x) => (x.left === null) === (x.right === null));
+    // Complete <=> array indices are exactly 0..n-1 (no gaps).
+    const complete = nodes.every((x) => x.idx < n);
+    const perfect = n === 2 ** (h + 1) - 1;
+    let balanced = true;
+    const check = (x: Node | null): number => {
+      if (!x) return -1;
+      const l = check(x.left);
+      const r = check(x.right);
+      if (Math.abs(l - r) > 1) balanced = false;
+      return 1 + Math.max(l, r);
+    };
+    check(root);
+    const leaves = nodes.filter((x) => !x.left && !x.right).length;
+    return { n, h, full, complete, perfect, balanced, leaves };
+  }
+
+  function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    return e;
+  }
+
+  class TreeViz extends HTMLElement {
+    root: Node | null = null;
+    selected: Node | null = null;
+
+    connectedCallback() {
+      const form = this.querySelector<HTMLFormElement>('.tv-form');
+      const input = this.querySelector<HTMLInputElement>('.tv-input');
+      form?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.load(input!.value);
+      });
+      this.querySelector('.tv-random')?.addEventListener('click', () => {
+        const count = 5 + Math.floor(Math.random() * 10);
+        const arr: string[] = [];
+        for (let i = 0; i < count; i++) arr.push(i > 0 && Math.random() < 0.2 ? 'null' : String(1 + Math.floor(Math.random() * 99)));
+        input!.value = `[${arr.join(',')}]`;
+        this.load(input!.value);
+      });
+      this.load(this.dataset.values ?? '[]');
+    }
+
+    load(text: string) {
+      const err = this.querySelector<HTMLElement>('.tv-error')!;
+      try {
+        this.root = parse(text);
+        this.selected = null;
+        err.hidden = true;
+        this.render();
+      } catch (e) {
+        err.textContent = (e as Error).message;
+        err.hidden = false;
+      }
+    }
+
+    render() {
+      const canvas = this.querySelector<HTMLElement>('.tv-canvas')!;
+      canvas.replaceChildren();
+      const nodes = all(this.root);
+      if (!this.root) {
+        canvas.textContent = '(empty tree)';
+        this.renderStats();
+        return;
+      }
+      // x = in-order position, y = depth: guarantees no overlaps.
+      const pos = new Map<Node, { x: number; y: number }>();
+      let slot = 0;
+      const place = (n: Node | null, d: number) => {
+        if (!n) return;
+        place(n.left, d + 1);
+        pos.set(n, { x: R + 6 + slot++ * DX, y: R + 6 + d * DY });
+        place(n.right, d + 1);
+      };
+      place(this.root, 0);
+
+      const w = R * 2 + 12 + (slot - 1) * DX;
+      const h = R * 2 + 12 + height(this.root) * DY;
+      const svg = el('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h, class: 'tv-svg' });
+
+      const sel = this.selected;
+      const inSubtree = new Set(sel ? all(sel) : []);
+      for (const n of nodes) {
+        for (const c of [n.left, n.right]) {
+          if (!c) continue;
+          const a = pos.get(n)!;
+          const b = pos.get(c)!;
+          svg.append(el('line', { x1: a.x, y1: a.y, x2: b.x, y2: b.y, class: inSubtree.has(c) && c !== sel ? 'tv-edge on' : 'tv-edge' }));
+        }
+      }
+      for (const n of nodes) {
+        const p = pos.get(n)!;
+        const g = el('g', { class: 'tv-node' + (n === sel ? ' sel' : inSubtree.has(n) ? ' sub' : ''), tabindex: 0, role: 'button' });
+        g.setAttribute('aria-label', `Node ${n.val}`);
+        g.append(el('circle', { cx: p.x, cy: p.y, r: R }));
+        const t = el('text', { x: p.x, y: p.y, 'dominant-baseline': 'central', 'text-anchor': 'middle' });
+        t.textContent = n.val.length > 3 ? n.val.slice(0, 3) + '…' : n.val;
+        g.append(t);
+        const pick = () => {
+          this.selected = this.selected === n ? null : n;
+          this.render();
+        };
+        g.addEventListener('click', pick);
+        g.addEventListener('keydown', (e) => {
+          if ((e as KeyboardEvent).key === 'Enter' || (e as KeyboardEvent).key === ' ') {
+            e.preventDefault();
+            pick();
+          }
+        });
+        svg.append(g);
+      }
+      canvas.append(svg);
+      this.renderArray(nodes);
+      this.renderStats();
+    }
+
+    renderArray(nodes: Node[]) {
+      const box = this.querySelector<HTMLElement>('.tv-array')!;
+      box.replaceChildren();
+      if (this.dataset.showArray !== 'true' || !nodes.length) return;
+      const maxIdx = Math.max(...nodes.map((n) => n.idx));
+      const byIdx = new Map(nodes.map((n) => [n.idx, n]));
+      const label = document.createElement('div');
+      label.className = 'tv-array-label';
+      label.textContent = 'Array representation (children of i at 2i+1, 2i+2; parent at ⌊(i−1)/2⌋)';
+      box.append(label);
+      const row = document.createElement('div');
+      row.className = 'tv-array-row';
+      for (let i = 0; i <= maxIdx; i++) {
+        const n = byIdx.get(i);
+        const cell = document.createElement('div');
+        cell.className = 'tv-cell' + (n ? '' : ' gap') + (n && n === this.selected ? ' sel' : '');
+        cell.innerHTML = `<span class="v"></span><span class="i">${i}</span>`;
+        cell.querySelector('.v')!.textContent = n ? n.val : '·';
+        row.append(cell);
+      }
+      box.append(row);
+      const wasted = maxIdx + 1 - nodes.length;
+      if (wasted > 0) {
+        const note = document.createElement('div');
+        note.className = 'tv-array-label';
+        note.textContent = `${wasted} empty slot(s): the array layout wastes space unless the tree is complete.`;
+        box.append(note);
+      }
+    }
+
+    renderStats() {
+      const dl = this.querySelector<HTMLElement>('.tv-stats')!;
+      dl.replaceChildren();
+      const c = classify(this.root);
+      const yes = (b: boolean) => (b ? '✓ yes' : '✗ no');
+      const rows: [string, string][] = [
+        ['Nodes n', String(c.n)],
+        ['Height h (edges)', String(c.h)],
+        ['Leaves', String(c.leaves)],
+        ['Full', yes(c.full)],
+        ['Complete', yes(c.complete)],
+        ['Perfect', yes(c.perfect)],
+        ['Height-balanced', yes(c.balanced)],
+      ];
+      const s = this.selected;
+      if (s) {
+        rows.push(
+          ['— Selected', s.val],
+          ['Depth', String(depth(s))],
+          ['Height', String(height(s))],
+          ['Subtree size', String(size(s))],
+          ['Parent', s.parent ? s.parent.val : '(root)'],
+          ['Array index', String(s.idx)],
+        );
+      }
+      for (const [k, v] of rows) {
+        const dt = document.createElement('dt');
+        dt.textContent = k;
+        const dd = document.createElement('dd');
+        dd.textContent = v;
+        dl.append(dt, dd);
+      }
+    }
+  }
+
+  customElements.define('tree-viz', TreeViz);
+</script>
+
+<style>
+  .tv {
+    margin: 1.5rem 0;
+    padding: 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg-nav);
+  }
+  .tv-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+    margin-bottom: 0.75rem;
+  }
+  .tv-form label {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 16rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+  }
+  .tv-form input {
+    font-family: var(--sl-font-mono);
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.25rem;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+  }
+  .tv-form button {
+    padding: 0.35rem 0.8rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--sl-color-accent);
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+    cursor: pointer;
+  }
+  .tv-error {
+    color: var(--sl-color-red);
+    font-size: var(--sl-text-sm);
+  }
+  .tv-canvas {
+    overflow-x: auto;
+    text-align: center;
+  }
+  .tv-canvas :global(.tv-edge) {
+    stroke: var(--sl-color-gray-4);
+    stroke-width: 2;
+  }
+  .tv-canvas :global(.tv-edge.on) {
+    stroke: var(--sl-color-accent);
+  }
+  .tv-canvas :global(.tv-node) {
+    cursor: pointer;
+    outline: none;
+  }
+  .tv-canvas :global(.tv-node circle) {
+    fill: var(--sl-color-bg);
+    stroke: var(--sl-color-gray-3);
+    stroke-width: 2;
+  }
+  .tv-canvas :global(.tv-node text) {
+    fill: var(--sl-color-white);
+    font: 600 12px var(--sl-font-mono);
+    pointer-events: none;
+  }
+  .tv-canvas :global(.tv-node:focus-visible circle),
+  .tv-canvas :global(.tv-node:hover circle) {
+    stroke: var(--sl-color-accent-high);
+  }
+  .tv-canvas :global(.tv-node.sub circle) {
+    fill: var(--sl-color-accent-low);
+    stroke: var(--sl-color-accent);
+  }
+  .tv-canvas :global(.tv-node.sel circle) {
+    fill: var(--sl-color-accent);
+    stroke: var(--sl-color-accent-high);
+  }
+  .tv-canvas :global(.tv-node.sel text) {
+    fill: var(--sl-color-black);
+  }
+  .tv-array :global(.tv-array-label) {
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+    margin-top: 0.75rem;
+  }
+  .tv-array :global(.tv-array-row) {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px;
+    margin-top: 0.25rem;
+  }
+  .tv-array :global(.tv-cell) {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-width: 2.2rem;
+    padding: 0.2rem;
+    border: 1px solid var(--sl-color-gray-5);
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-sm);
+  }
+  .tv-array :global(.tv-cell.gap) {
+    color: var(--sl-color-gray-4);
+    border-style: dashed;
+  }
+  .tv-array :global(.tv-cell.sel) {
+    background: var(--sl-color-accent);
+    color: var(--sl-color-black);
+  }
+  .tv-array :global(.tv-cell .i) {
+    font-size: 0.65rem;
+    color: var(--sl-color-gray-3);
+  }
+  .tv-stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(7.5rem, max-content) minmax(4.5rem, 1fr));
+    gap: 0.15rem 1rem;
+    margin: 0.75rem 0 0;
+    font-size: var(--sl-text-sm);
+  }
+  .tv-stats :global(dt) {
+    color: var(--sl-color-gray-2);
+  }
+  .tv-stats :global(dd) {
+    margin: 0;
+    font-family: var(--sl-font-mono);
+  }
+  .tv-hint,
+  figcaption {
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+    margin-top: 0.5rem;
+  }
+</style>

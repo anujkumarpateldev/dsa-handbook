@@ -1,0 +1,27 @@
+---
+title: Roadmap
+description: What is written, what is next, and what is planned.
+---
+
+## Trees
+
+| Module | Status |
+| --- | --- |
+| 1. Foundations: terminology, height and node math, representations | ✅ Written |
+| 2. Traversals: recursive and iterative DFS, BFS, Morris | Outlined |
+| 3. Binary search trees | Outlined |
+| 4. Balanced trees: AVL, red-black, treap, splay | Outlined |
+| 5. Heaps and priority queues | Outlined |
+| 6. Disk-based trees: B-tree, B+ tree, LSM tree | Outlined |
+| 7. Specialised trees: trie, segment, Fenwick, interval, quadtree, R-tree, Merkle, union-find, suffix | Outlined |
+| 8. Interview patterns: about 60 problems and design questions | Outlined |
+
+## Later topics
+
+- Graphs: representations, BFS/DFS, topological sort, shortest paths, MST, flows.
+- Dynamic programming: recurrences, memoisation, tabulation, classic families.
+- Sorting and searching, including external sorting.
+- Hashing: open addressing, consistent hashing, Bloom filters.
+- Strings: KMP, Z-algorithm, rolling hash.
+- Mathematical foundations: asymptotics, recurrences, the master theorem, amortised analysis, probability.
+- Data structures in system design: skip lists, HyperLogLog, count-min sketch, rate limiters.
