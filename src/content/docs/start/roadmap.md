@@ -9,7 +9,7 @@ description: What is written, what is next, and what is planned.
 | --- | --- |
 | 1. Foundations: terminology, height and node math, representations | ✅ Written |
 | 2. Traversals: recursive and iterative DFS, BFS, Morris, serialisation, Euler tour | ✅ Written |
-| 3. Binary search trees | Outlined |
+| 3. Binary search trees: search, insert, delete, successor, validation, order statistics, average case, TreeMap | ✅ Written |
 | 4. Balanced trees: AVL, red-black, treap, splay | Outlined |
 | 5. Heaps and priority queues | Outlined |
 | 6. Disk-based trees: B-tree, B+ tree, LSM tree | Outlined |

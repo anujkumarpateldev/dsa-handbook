@@ -14,6 +14,8 @@
  *   traversal Show step-through controls for pre/in/post/level order, with the
  *             stack or queue contents at each step. Default false. Pass an order
  *             name ("pre" | "in" | "post" | "level") to preselect it.
+ *   bst       Show binary-search-tree controls: insert, search and delete a key,
+ *             highlighting the path followed. Values must be numbers. Default false.
  *
  * Clicking a node shows its depth, height, subtree size, parent and its
  * index in the array representation. The panel also classifies the whole
@@ -25,8 +27,9 @@ interface Props {
   showArray?: boolean;
   caption?: string;
   traversal?: boolean | 'pre' | 'in' | 'post' | 'level';
+  bst?: boolean;
 }
-const { values, editable = true, showArray = false, caption, traversal = false } = Astro.props;
+const { values, editable = true, showArray = false, caption, traversal = false, bst = false } = Astro.props;
 const travOrder = traversal === true ? 'in' : traversal || '';
 ---
 
@@ -64,6 +67,21 @@ const travOrder = traversal === true ? 'in' : traversal || '';
         </div>
       )
     }
+    {
+      bst && (
+        <form class="tv-bst">
+          <label>
+            Key
+            <input class="tv-key" type="number" value="5" aria-label="Key" />
+          </label>
+          <button type="submit" data-op="insert">Insert</button>
+          <button type="button" data-op="search">Search</button>
+          <button type="button" data-op="delete">Delete</button>
+          <button type="button" data-op="check">Check BST</button>
+        </form>
+      )
+    }
+    {bst && <p class="tv-msg" aria-live="polite"></p>}
     <div class="tv-canvas" role="img" aria-label="Binary tree diagram"></div>
     {
       travOrder && (
@@ -148,6 +166,30 @@ const travOrder = traversal === true ? 'in' : traversal || '';
     return { n, h, full, complete, perfect, balanced, leaves };
   }
 
+  /** Recompute parent links and array indices after the shape changes. */
+  function reindex(root: Node | null) {
+    const walk = (n: Node | null, parent: Node | null, idx: number) => {
+      if (!n) return;
+      n.parent = parent;
+      n.idx = idx;
+      walk(n.left, n, 2 * idx + 1);
+      walk(n.right, n, 2 * idx + 2);
+    };
+    walk(root, null, 0);
+  }
+
+  function toLevelOrder(root: Node | null): string {
+    const out: string[] = [];
+    const q: (Node | null)[] = [root];
+    while (q.length) {
+      const n = q.shift()!;
+      out.push(n ? n.val : 'null');
+      if (n) q.push(n.left, n.right);
+    }
+    while (out.length && out[out.length - 1] === 'null') out.pop();
+    return `[${out.join(',')}]`;
+  }
+
   type Frame = { visit: Node; box: Node[] };
 
   /** Each frame = one node being visited, plus the stack/queue right after the visit. */
@@ -215,6 +257,7 @@ const travOrder = traversal === true ? 'in' : traversal || '';
     frames: Frame[] = [];
     step = 0; // number of frames shown
     timer: number | undefined;
+    path = new Set<Node>();
 
     connectedCallback() {
       const form = this.querySelector<HTMLFormElement>('.tv-form');
@@ -230,6 +273,14 @@ const travOrder = traversal === true ? 'in' : traversal || '';
         input!.value = `[${arr.join(',')}]`;
         this.load(input!.value);
       });
+      const bstForm = this.querySelector<HTMLFormElement>('.tv-bst');
+      bstForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.bstOp('insert');
+      });
+      bstForm?.querySelectorAll<HTMLButtonElement>('button[type=button]').forEach((b) =>
+        b.addEventListener('click', () => this.bstOp(b.dataset.op!)),
+      );
       const order = this.querySelector<HTMLSelectElement>('.tv-order');
       order?.addEventListener('change', () => this.retrace());
       this.querySelector('.tv-reset')?.addEventListener('click', () => this.go(0));
@@ -237,6 +288,92 @@ const travOrder = traversal === true ? 'in' : traversal || '';
       this.querySelector('.tv-step')?.addEventListener('click', () => this.go(this.step + 1));
       this.querySelector('.tv-play')?.addEventListener('click', () => this.togglePlay());
       this.load(this.dataset.values ?? '[]');
+    }
+
+    bstOp(op: string) {
+      const msg = this.querySelector<HTMLElement>('.tv-msg')!;
+      const raw = this.querySelector<HTMLInputElement>('.tv-key')!.value.trim();
+      const key = Number(raw);
+      this.path = new Set();
+      this.selected = null;
+      if (op === 'check') {
+        const bad: Node[] = [];
+        const walk = (n: Node | null, lo: number, hi: number) => {
+          if (!n) return;
+          const v = Number(n.val);
+          if (!(v > lo && v < hi)) bad.push(n);
+          walk(n.left, lo, Math.min(hi, v));
+          walk(n.right, Math.max(lo, v), hi);
+        };
+        walk(this.root, -Infinity, Infinity);
+        bad.forEach((n) => this.path.add(n));
+        msg.textContent = bad.length
+          ? `Not a BST: ${bad.map((n) => n.val).join(', ')} ${bad.length === 1 ? 'breaks' : 'break'} the range inherited from an ancestor.`
+          : 'Valid BST: every node lies inside the range set by all its ancestors.';
+        this.render();
+        return;
+      }
+      if (raw === '' || Number.isNaN(key)) {
+        msg.textContent = 'Type a number first.';
+        return;
+      }
+      // Walk down from the root, recording the path.
+      let parent: Node | null = null;
+      let cur = this.root;
+      const steps: string[] = [];
+      while (cur && Number(cur.val) !== key) {
+        this.path.add(cur);
+        const goLeft = key < Number(cur.val);
+        steps.push(`${key} ${goLeft ? '<' : '>'} ${cur.val}, go ${goLeft ? 'left' : 'right'}`);
+        parent = cur;
+        cur = goLeft ? cur.left : cur.right;
+      }
+      if (cur) this.path.add(cur);
+      const trail = steps.length ? steps.join('; ') + '. ' : '';
+      if (op === 'search') {
+        msg.textContent = trail + (cur ? `Found ${key} after ${steps.length + 1} comparisons.` : `${key} is not in the tree.`);
+      } else if (op === 'insert') {
+        if (cur) {
+          msg.textContent = trail + `${key} is already present; BSTs here keep keys distinct.`;
+        } else {
+          const node: Node = { val: String(key), left: null, right: null, idx: 0, parent };
+          if (!parent) this.root = node;
+          else if (key < Number(parent.val)) parent.left = node;
+          else parent.right = node;
+          this.path.add(node);
+          msg.textContent = trail + `Inserted ${key} as a new leaf.`;
+        }
+      } else if (op === 'delete') {
+        if (!cur) {
+          msg.textContent = trail + `${key} is not in the tree.`;
+        } else {
+          let note: string;
+          if (cur.left && cur.right) {
+            let succ = cur.right;
+            while (succ.left) succ = succ.left;
+            note = `Two children: copied successor ${succ.val} into its place, then removed the successor.`;
+            const sv = succ.val;
+            const sp = succ.parent!;
+            if (sp.left === succ) sp.left = succ.right;
+            else sp.right = succ.right;
+            cur.val = sv;
+            this.path = new Set([cur]);
+          } else {
+            const child = cur.left ?? cur.right;
+            note = child ? `One child: spliced ${key} out and lifted ${child.val} up.` : `Leaf: removed ${key}.`;
+            if (!parent) this.root = child;
+            else if (parent.left === cur) parent.left = child;
+            else parent.right = child;
+            this.path = new Set(child ? [child] : []);
+          }
+          msg.textContent = trail + note;
+        }
+      }
+      reindex(this.root);
+      const input = this.querySelector<HTMLInputElement>('.tv-input');
+      if (input) input.value = toLevelOrder(this.root);
+      this.retrace();
+      this.render();
     }
 
     retrace() {
@@ -274,6 +411,7 @@ const travOrder = traversal === true ? 'in' : traversal || '';
       try {
         this.root = parse(text);
         this.selected = null;
+        this.path = new Set();
         err.hidden = true;
         this.retrace();
         this.render();
@@ -324,7 +462,19 @@ const travOrder = traversal === true ? 'in' : traversal || '';
       for (const n of nodes) {
         const p = pos.get(n)!;
         const cls =
-          n === sel ? ' sel' : n === current ? ' cur' : visited.has(n) ? ' done' : waiting.has(n) ? ' wait' : inSubtree.has(n) ? ' sub' : '';
+          n === sel
+            ? ' sel'
+            : n === current
+              ? ' cur'
+              : visited.has(n)
+                ? ' done'
+                : waiting.has(n)
+                  ? ' wait'
+                  : this.path.has(n)
+                    ? ' path'
+                    : inSubtree.has(n)
+                      ? ' sub'
+                      : '';
         const g = el('g', { class: 'tv-node' + cls, tabindex: 0, role: 'button' });
         g.setAttribute('aria-label', `Node ${n.val}`);
         g.append(el('circle', { cx: p.x, cy: p.y, r: R }));
@@ -519,6 +669,47 @@ const travOrder = traversal === true ? 'in' : traversal || '';
   }
   .tv-canvas :global(.tv-node.cur text) {
     fill: var(--sl-color-black);
+  }
+  .tv-canvas :global(.tv-node.path circle) {
+    fill: var(--sl-color-orange-low);
+    stroke: var(--sl-color-orange);
+    stroke-width: 3;
+  }
+  .tv-bst {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+    margin-bottom: 0.5rem;
+  }
+  .tv-bst label {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+  }
+  .tv-bst input {
+    width: 6rem;
+    font-family: var(--sl-font-mono);
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.25rem;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+  }
+  .tv-bst button {
+    padding: 0.35rem 0.7rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--sl-color-accent);
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+    cursor: pointer;
+  }
+  .tv-msg {
+    min-height: 1.5em;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+    margin: 0 0 0.5rem;
   }
   .tv-trav {
     display: flex;
