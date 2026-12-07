@@ -1,0 +1,366 @@
+---
+/**
+ * Interactive B-tree (CLRS, minimum degree t): insert keys and watch nodes
+ * split, or search and see which nodes (disk pages) are read.
+ *
+ *   <BTreeViz keys="10,20,5,6,12,30,7,17" t={2} />
+ *
+ * Props
+ *   keys     Comma-separated keys inserted in order at start.
+ *   t        Minimum degree: nodes hold t-1 .. 2t-1 keys. Default 2 (a 2-3-4 tree).
+ *   caption  Optional caption.
+ */
+interface Props {
+  keys?: string;
+  t?: number;
+  caption?: string;
+}
+const { keys = '', t = 2, caption } = Astro.props;
+---
+
+<btree-viz data-keys={keys} data-t={String(t)} class="not-content">
+  <figure class="bt">
+    <form class="bt-form">
+      <label>
+        Key
+        <input class="bt-key" type="number" value="15" aria-label="Key" />
+      </label>
+      <button type="submit" data-op="insert">Insert</button>
+      <button type="button" data-op="search">Search</button>
+      <button type="button" data-op="fill">Insert 1 to 20</button>
+      <button type="button" data-op="clear">Clear</button>
+      <label>
+        Min degree t
+        <select class="bt-t" aria-label="Minimum degree">
+          <option value="2" selected={t === 2}>2 (1 to 3 keys per node)</option>
+          <option value="3" selected={t === 3}>3 (2 to 5 keys per node)</option>
+          <option value="4" selected={t === 4}>4 (3 to 7 keys per node)</option>
+        </select>
+      </label>
+    </form>
+    <p class="bt-msg" aria-live="polite"></p>
+    <div class="bt-canvas" role="img" aria-label="B-tree diagram"></div>
+    <p class="bt-stats"></p>
+    {caption && <figcaption>{caption}</figcaption>}
+  </figure>
+</btree-viz>
+
+<script>
+  type BNode = { keys: number[]; kids: BNode[] };
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const CELL = 30;
+  const H = 28;
+  const GAP = 14;
+  const DY = 70;
+
+  function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    return e;
+  }
+
+  class BTreeViz extends HTMLElement {
+    t = 2;
+    root: BNode = { keys: [], kids: [] };
+    path = new Set<BNode>();
+    found: { node: BNode; i: number } | null = null;
+    fresh = new Set<BNode>();
+
+    connectedCallback() {
+      this.t = Number(this.dataset.t ?? '2');
+      const form = this.querySelector<HTMLFormElement>('.bt-form')!;
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.op('insert');
+      });
+      form.querySelectorAll<HTMLButtonElement>('button[type=button]').forEach((b) =>
+        b.addEventListener('click', () => this.op(b.dataset.op!)),
+      );
+      this.querySelector<HTMLSelectElement>('.bt-t')!.addEventListener('change', (e) => {
+        const all = this.keysInOrder();
+        this.t = Number((e.target as HTMLSelectElement).value);
+        this.root = { keys: [], kids: [] };
+        for (const k of all) this.insert(k, []);
+        this.clearMarks();
+        this.msg(`Rebuilt the same ${all.length} keys with t = ${this.t}.`);
+        this.render();
+      });
+      const initial = (this.dataset.keys ?? '')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+        .map(Number);
+      for (const k of initial) this.insert(k, []);
+      this.render();
+    }
+
+    msg(text: string) {
+      this.querySelector('.bt-msg')!.textContent = text;
+    }
+
+    clearMarks() {
+      this.path = new Set();
+      this.found = null;
+      this.fresh = new Set();
+    }
+
+    keysInOrder(): number[] {
+      const out: number[] = [];
+      const walk = (n: BNode) => {
+        n.keys.forEach((k, i) => {
+          if (n.kids.length) walk(n.kids[i]);
+          out.push(k);
+        });
+        if (n.kids.length) walk(n.kids[n.keys.length]);
+      };
+      walk(this.root);
+      return out;
+    }
+
+    /** CLRS insert: split full nodes on the way down. Returns false if the key exists. */
+    insert(k: number, log: string[]): boolean {
+      const max = 2 * this.t - 1;
+      if (this.search(k)) return false;
+      const split = (parent: BNode, i: number) => {
+        const y = parent.kids[i];
+        const mid = this.t - 1;
+        const z: BNode = { keys: y.keys.slice(mid + 1), kids: y.kids.slice(mid + 1) };
+        const up = y.keys[mid];
+        y.keys = y.keys.slice(0, mid);
+        y.kids = y.kids.slice(0, y.kids.length ? mid + 1 : 0);
+        parent.keys.splice(i, 0, up);
+        parent.kids.splice(i + 1, 0, z);
+        this.fresh.add(z);
+        this.fresh.add(y);
+        log.push(`split a full node, moving ${up} up`);
+      };
+      if (this.root.keys.length === max) {
+        const s: BNode = { keys: [], kids: [this.root] };
+        this.root = s;
+        split(s, 0);
+        log.push('the root split, so the tree grew one level taller');
+      }
+      let x = this.root;
+      for (;;) {
+        this.path.add(x);
+        let i = 0;
+        while (i < x.keys.length && k > x.keys[i]) i++;
+        if (!x.kids.length) {
+          x.keys.splice(i, 0, k);
+          this.found = { node: x, i };
+          return true;
+        }
+        if (x.kids[i].keys.length === max) {
+          split(x, i);
+          if (k > x.keys[i]) i++;
+        }
+        x = x.kids[i];
+      }
+    }
+
+    search(k: number): { node: BNode; i: number; reads: number } | null {
+      let x = this.root;
+      let reads = 0;
+      for (;;) {
+        reads++;
+        let i = 0;
+        while (i < x.keys.length && k > x.keys[i]) i++;
+        if (i < x.keys.length && x.keys[i] === k) return { node: x, i, reads };
+        if (!x.kids.length) return null;
+        x = x.kids[i];
+      }
+    }
+
+    op(op: string) {
+      const raw = this.querySelector<HTMLInputElement>('.bt-key')!.value.trim();
+      const k = Number(raw);
+      this.clearMarks();
+      if (op === 'clear') {
+        this.root = { keys: [], kids: [] };
+        this.msg('Cleared.');
+      } else if (op === 'fill') {
+        this.root = { keys: [], kids: [] };
+        const log: string[] = [];
+        for (let i = 1; i <= 20; i++) this.insert(i, log);
+        this.clearMarks();
+        this.msg(`Inserted 1 to 20 in order: ${log.filter((l) => l.startsWith('split')).length} splits. Sorted input leaves most nodes about half full.`);
+      } else if (raw === '' || Number.isNaN(k)) {
+        this.msg('Type a number first.');
+        return;
+      } else if (op === 'insert') {
+        const log: string[] = [];
+        const ok = this.insert(k, log);
+        this.msg(
+          ok
+            ? `Inserted ${k} into a leaf.` + (log.length ? ` On the way down: ${log.join('; ')}.` : ' No node was full, so no split.')
+            : `${k} is already in the tree.`,
+        );
+      } else {
+        const r = this.search(k);
+        let x = this.root;
+        for (;;) {
+          this.path.add(x);
+          let i = 0;
+          while (i < x.keys.length && k > x.keys[i]) i++;
+          if ((i < x.keys.length && x.keys[i] === k) || !x.kids.length) break;
+          x = x.kids[i];
+        }
+        if (r) this.found = { node: r.node, i: r.i };
+        this.msg(r ? `Found ${k} after reading ${r.reads} node(s), one disk page each.` : `${k} is not in the tree (read ${this.path.size} node(s)).`);
+      }
+      this.render();
+    }
+
+    render() {
+      const canvas = this.querySelector<HTMLElement>('.bt-canvas')!;
+      canvas.replaceChildren();
+      const width = (n: BNode) => Math.max(1, n.keys.length) * CELL;
+      // Leaves are laid out left to right; parents are centred over their children.
+      const pos = new Map<BNode, { x: number; y: number }>();
+      let cursor = 6;
+      let depth = 0;
+      const place = (n: BNode, d: number) => {
+        depth = Math.max(depth, d);
+        if (!n.kids.length) {
+          pos.set(n, { x: cursor, y: 6 + d * DY });
+          cursor += width(n) + GAP;
+          return;
+        }
+        n.kids.forEach((c) => place(c, d + 1));
+        const first = pos.get(n.kids[0])!;
+        const last = pos.get(n.kids[n.kids.length - 1])!;
+        const centre = (first.x + last.x + width(n.kids[n.kids.length - 1])) / 2;
+        pos.set(n, { x: centre - width(n) / 2, y: 6 + d * DY });
+      };
+      place(this.root, 0);
+      const w = Math.max(cursor, ...[...pos.entries()].map(([n, p]) => p.x + width(n) + 6));
+      const h = 12 + depth * DY + H;
+      const svg = el('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h });
+      for (const [n, p] of pos) {
+        n.kids.forEach((c, i) => {
+          const cp = pos.get(c)!;
+          svg.append(
+            el('line', {
+              x1: p.x + i * CELL,
+              y1: p.y + H,
+              x2: cp.x + width(c) / 2,
+              y2: cp.y,
+              class: this.path.has(n) && this.path.has(c) ? 'bt-edge on' : 'bt-edge',
+            }),
+          );
+        });
+      }
+      for (const [n, p] of pos) {
+        const g = el('g', { class: 'bt-node' + (this.path.has(n) ? ' path' : '') + (this.fresh.has(n) ? ' fresh' : '') });
+        g.append(el('rect', { x: p.x, y: p.y, width: width(n), height: H, rx: 4 }));
+        n.keys.forEach((k, i) => {
+          if (i > 0) g.append(el('line', { x1: p.x + i * CELL, y1: p.y, x2: p.x + i * CELL, y2: p.y + H, class: 'bt-sep' }));
+          const hit = this.found && this.found.node === n && this.found.i === i;
+          if (hit) g.append(el('rect', { x: p.x + i * CELL + 2, y: p.y + 2, width: CELL - 4, height: H - 4, rx: 3, class: 'bt-hit' }));
+          const t = el('text', { x: p.x + i * CELL + CELL / 2, y: p.y + H / 2, 'dominant-baseline': 'central', 'text-anchor': 'middle' });
+          t.textContent = String(k);
+          g.append(t);
+        });
+        svg.append(g);
+      }
+      canvas.append(svg);
+      const count = this.keysInOrder().length;
+      const nodes = pos.size;
+      this.querySelector('.bt-stats')!.textContent =
+        `${count} keys in ${nodes} node(s), height ${depth}. Each node holds ${this.t - 1} to ${2 * this.t - 1} keys (the root may hold fewer).`;
+    }
+  }
+
+  customElements.define('btree-viz', BTreeViz);
+</script>
+
+<style>
+  .bt {
+    margin: 1.5rem 0;
+    padding: 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg-nav);
+  }
+  .bt-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+  }
+  .bt-form label {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+  }
+  .bt-form input,
+  .bt-form select {
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.25rem;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    font-family: var(--sl-font-mono);
+  }
+  .bt-form input {
+    width: 6rem;
+  }
+  .bt-form button {
+    padding: 0.35rem 0.7rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--sl-color-accent);
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+    cursor: pointer;
+  }
+  .bt-msg {
+    min-height: 1.5em;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+    margin: 0.5rem 0;
+  }
+  .bt-canvas {
+    overflow-x: auto;
+    text-align: center;
+  }
+  .bt-canvas :global(.bt-edge) {
+    stroke: var(--sl-color-gray-4);
+    stroke-width: 1.5;
+  }
+  .bt-canvas :global(.bt-edge.on) {
+    stroke: var(--sl-color-orange);
+    stroke-width: 2.5;
+  }
+  .bt-canvas :global(.bt-node rect) {
+    fill: var(--sl-color-bg);
+    stroke: var(--sl-color-gray-3);
+    stroke-width: 1.5;
+  }
+  .bt-canvas :global(.bt-node.fresh rect) {
+    stroke: var(--sl-color-accent);
+    stroke-dasharray: 4 3;
+  }
+  .bt-canvas :global(.bt-node.path > rect) {
+    fill: var(--sl-color-orange-low);
+    stroke: var(--sl-color-orange);
+    stroke-width: 2.5;
+  }
+  .bt-canvas :global(.bt-node rect.bt-hit) {
+    fill: var(--sl-color-green);
+    stroke: none;
+  }
+  .bt-canvas :global(.bt-sep) {
+    stroke: var(--sl-color-gray-4);
+  }
+  .bt-canvas :global(.bt-node text) {
+    fill: var(--sl-color-white);
+    font: 600 12px var(--sl-font-mono);
+  }
+  .bt-stats,
+  figcaption {
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+    margin-top: 0.5rem;
+  }
+</style>

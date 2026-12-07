@@ -1,0 +1,101 @@
+---
+title: B-trees
+description: Multi-way search trees that stay perfectly balanced by splitting and merging nodes, with insertion, deletion, the height bound, and an interactive diagram.
+sidebar:
+  order: 2
+---
+
+import BTreeViz from '~/components/BTreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** insert into and delete from a B-tree, explain why all its leaves are always at the same depth, and prove its height bound.
+
+## Concept
+
+A **B-tree** (Bayer and McCreight, 1970) generalises the 2-3 tree from the [red-black lesson](../../04-balanced/03-red-black-trees/). Fix a **minimum degree** t ≥ 2. Then:
+
+1. Every node holds between **t − 1 and 2t − 1 keys**, in sorted order (the root may hold fewer, down to 1).
+2. An internal node with k keys has **k + 1 children**, and its keys separate them: all keys in child i lie between key i − 1 and key i.
+3. **All leaves are at the same depth.**
+
+With t = 2 nodes hold 1 to 3 keys: a 2-3-4 tree. In databases t is in the hundreds, so one node fills one disk page.
+
+### Search
+
+At each node, find the first key ≥ the target (by binary search inside the node, since the keys are sorted). If it is equal, done; otherwise descend into the child between the neighbouring keys. One node read per level.
+
+### Insert: split on the way down
+
+New keys always go into a **leaf**. If the leaf is full (2t − 1 keys), it must split: its **median** key moves up into the parent, and the remaining keys form two nodes of t − 1 keys each. The parent might also be full and need to split, and so on.
+
+The CLRS version avoids walking back up: on the way **down**, it splits every full node it meets **before** entering it. Then the parent always has room for a median. If the root is full, it splits too, and a new root is created above it: **this is the only way the tree grows taller**, and it adds a level at the **top**. That is why all leaves stay at the same depth.
+
+Try it with t = 2. Insert keys one by one, or press "Insert 1 to 20" and change t to see how the height falls as nodes get wider.
+
+<BTreeViz keys="10,20,5,6,12,30,7,17" t={2} caption="Orange: nodes read by the last operation. Dashed outline: nodes created or changed by a split." />
+
+### Delete: borrow or merge on the way down
+
+Deletion must not leave a node with fewer than t − 1 keys. The CLRS approach mirrors insertion: before descending into a child that has only t − 1 keys, give it an extra key:
+
+- **Borrow** from a sibling with at least t keys: rotate a key through the parent (the parent's separator comes down; the sibling's nearest key goes up).
+- **Merge** with a sibling that also has t − 1 keys: the two siblings plus the separator between them form one node of 2t − 1 keys.
+
+If the key to delete is in an internal node, replace it by its predecessor or successor (from a child with at least t keys), or merge the two children around it and continue. If the root ends up with no keys, its only child becomes the root: the tree **shrinks at the top**.
+
+## Code
+
+<JavaSource file="dsa/trees/disk/BTree.java" region="node" />
+
+<JavaSource file="dsa/trees/disk/BTree.java" region="search" />
+
+<JavaSource file="dsa/trees/disk/BTree.java" region="insert" />
+
+<JavaSource file="dsa/trees/disk/BTree.java" region="delete" />
+
+The tests run thousands of random inserts and deletes for t = 2 to 5 against `TreeSet`, check every invariant with the method below, and finally delete every key and check that the tree is empty with height 0.
+
+<JavaSource file="dsa/trees/disk/BTree.java" region="check" />
+
+## Complexity
+
+| Operation | Node reads (disk I/O) | CPU time |
+| --- | --- | --- |
+| search | O(log<sub>t</sub> n) | O(log n) with binary search in nodes |
+| insert, delete | O(log<sub>t</sub> n) | O(t log<sub>t</sub> n): shifting keys inside nodes |
+| Height | ≤ log<sub>t</sub>((n + 1)/2) | |
+
+The tests insert one million keys with t = 100: the height is at most 3, and a lookup reads at most 4 nodes.
+
+<details>
+<summary>Proof sketch: height ≤ log<sub>t</sub>((n + 1)/2)</summary>
+
+Count the fewest keys a B-tree of height h can hold. The root has at least 1 key, so at least 2 children. Every other internal node has at least t children. So depth 1 has at least 2 nodes, depth 2 at least 2t, and depth h at least 2t<sup>h−1</sup>. Each non-root node has at least t − 1 keys, so
+
+n ≥ 1 + (t − 1) · Σ<sub>i=1..h</sub> 2t<sup>i−1</sup> = 1 + 2(t<sup>h</sup> − 1) = 2t<sup>h</sup> − 1.
+
+Solving for h gives h ≤ log<sub>t</sub>((n + 1)/2). ∎
+</details>
+
+<Aside type="note" title="Why split on the way down?">
+Splitting proactively means each operation touches each node once, top to bottom, which matters on disk, and it lets a concurrent implementation release the lock on a parent as soon as it knows the child will not split. The textbook alternative (split bottom-up only when needed) does fewer splits but has to revisit ancestors.
+</Aside>
+
+## In the real world
+
+- **File systems:** Btrfs ("B-tree file system"), XFS, NTFS and APFS use B-trees for metadata.
+- **In-memory ordered maps:** Rust's `BTreeMap` uses B-trees with up to 11 keys per node, because fewer, wider nodes mean fewer cache misses.
+- **Most databases use the B+ tree variant** (next lesson), because storing values only in leaves gives internal nodes higher fan-out and makes range scans sequential.
+
+## Practice
+
+- Insert 1 to 10 into an empty B-tree with t = 2 on paper, then check your drawing with the diagram.
+- With t = 3, what is the maximum and minimum number of keys in a tree of height 2? <details><summary>Answer</summary>Maximum: every node full with 5 keys and 6 children: 5 + 30 + 180 = 215. Minimum: 2t<sup>h</sup> − 1 = 2 · 9 − 1 = 17.</details>
+- Implement `rangeKeys(lo, hi)` for the B-tree. Why is it messier than for a B+ tree?
+
+## Interview angle
+
+- *"How does a B-tree stay balanced?"* It grows and shrinks only at the root; splits and merges keep every node between half and completely full.
+- *"What is a 2-3-4 tree?"* A B-tree with t = 2, and the structure that classic red-black trees encode.
+- *"How does a database pick the node size?"* It equals the page size, so one node is one I/O, and the fan-out follows from key and pointer sizes.

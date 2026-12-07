@@ -1,0 +1,56 @@
+---
+title: Module 6 practice
+description: Estimation exercises, implementation exercises and system design questions on B-trees, B+ trees and LSM trees.
+sidebar:
+  order: 6
+  badge:
+    text: Practice
+    variant: tip
+---
+
+import BTreeViz from '~/components/BTreeViz.astro';
+
+Disk-based trees show up in interviews mostly as **estimation** and **design** questions, so this page leans that way. Check estimates with the [math cheat sheet](../../../reference/math/) and the fan-out table in [the memory hierarchy](../01-memory-hierarchy/).
+
+## Estimation
+
+1. An index on a 64-bit key has 10 billion entries; pages are 8 KB, pointers 8 bytes. How many levels, and how much memory to cache all internal levels? <details><summary>Answer</summary>Fan-out 512. 512³ ≈ 1.3 × 10⁸ is too small and 512⁴ ≈ 6.9 × 10¹⁰ is enough, so 4 levels. Leaves: 10¹⁰ / 512 ≈ 2 × 10⁷ pages. Internal levels: about 2 × 10⁷ / 512 ≈ 38,000 pages plus about 75 above them, roughly 300 MB to cache, so every lookup costs one leaf read.</details>
+2. A service writes 50,000 rows of 200 bytes per second into an LSM tree with write amplification 20. What sustained disk write bandwidth does it need? <details><summary>Answer</summary>50,000 × 200 B = 10 MB/s of user data; × 20 = 200 MB/s of disk writes, plus the write-ahead log (another 10 MB/s). Plan for SSDs that can sustain that for years.</details>
+3. A Bloom filter must give 0.1% false positives for 100 million keys. How much memory? <details><summary>Answer</summary>m/n = −ln(0.001) / (ln 2)² ≈ 14.4 bits per key, so about 1.44 × 10⁹ bits ≈ 180 MB, with k = 10 hash functions.</details>
+
+## Build it
+
+Use the diagram to check your answers to the first two.
+
+1. Insert 10, 20, 30, 40, 50, 60, 70, 80, 90 into a B-tree with t = 2. Which inserts cause splits?
+2. With t = 3, insert 1 to 20. How tall is the tree? Compare with t = 2.
+3. Add leaf merging to `BPlusTree.remove` and keep `isValid` passing.
+4. Change `LsmTree` to leveled compaction with a size ratio of 10. Measure write amplification and runs per lookup, and compare with the table in the [LSM lesson](../04-lsm-trees/).
+
+<BTreeViz t={2} />
+
+## Design questions
+
+<details>
+<summary>1. Design the storage engine for a metrics system ingesting 2 million data points per second.</summary>
+
+Write-heavy, time-ordered, mostly appended, read as ranges over (metric, time). An LSM-style engine keyed by (series ID, timestamp), with time-partitioned files so old partitions can be dropped as whole files instead of with tombstones (retention), heavy compression (delta-of-delta timestamps, XOR-encoded floats, as in Facebook's Gorilla paper) and downsampled rollups for old data. Shard by series ID across nodes.
+</details>
+
+<details>
+<summary>2. Your PostgreSQL table's primary key is a random UUID, and insert latency grows as the table grows. Explain and fix.</summary>
+
+Random keys hit random leaf pages, so once the index exceeds memory nearly every insert is a cache miss and a random read plus write, and pages split to half full, growing the index. Fixes: time-ordered IDs (UUIDv7, ULID); or keep the UUID as a secondary unique key and cluster on a sequence; raise memory for the buffer cache; and consider partitioning by time.
+</details>
+
+<details>
+<summary>3. A range query over an LSM-based store is slow even though point lookups are fast. Why?</summary>
+
+Bloom filters only help point lookups. A range scan must merge-iterate every file that overlaps the range at every level (size-tiered makes this worse), and must skip over tombstones. Fixes: leveled compaction, prefix Bloom filters for range-by-prefix workloads, periodic compaction of hot ranges, and avoiding delete-heavy patterns in scanned ranges.
+</details>
+
+<details>
+<summary>4. Why do databases use a write-ahead log with B+ trees too?</summary>
+
+A page write is not atomic with respect to crashes, and a change may touch several pages (a split). Writing the change to a sequential log first, and flushing the log before acknowledging the commit, makes the change durable with one sequential write; dirty pages can be written later in any order, and recovery replays the log.
+</details>

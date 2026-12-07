@@ -13,7 +13,8 @@ A learner-built handbook of data structures and algorithms, aimed at senior and 
 | Trees, Module 3: Binary search trees | Written |
 | Trees, Module 4: Balanced trees | Written |
 | Trees, Module 5: Heaps and priority queues | Written |
-| Trees, Modules 6 to 8 | Outlined |
+| Trees, Module 6: Disk-based trees | Written |
+| Trees, Modules 7 to 8 | Outlined |
 | Graphs, DP, and more | Planned |
 
 ## Project layout
