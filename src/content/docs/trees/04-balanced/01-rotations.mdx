@@ -1,0 +1,90 @@
+---
+title: Rotations
+description: The single local operation behind every balanced search tree, why it preserves the BST invariant, and how a whole tree can be rebalanced with rotations alone.
+sidebar:
+  order: 1
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** perform left and right rotations by hand and in code, prove they keep the BST invariant, and explain how rotations alone can turn any BST into a balanced one.
+
+## Concept
+
+[Module 3](../../03-bst/06-average-case/) ended with a problem: BST operations cost O(h), and h can reach n − 1. Every balanced tree in this module fixes that with the same tool: the **rotation**.
+
+```
+        y                          x
+       / \     rotate right       / \
+      x   C    at y  ───────▶    A   y
+     / \                            / \
+    A   B      ◀─────── rotate     B   C
+                        left at x
+```
+
+*A*, *B* and *C* are whole subtrees (possibly empty). A right rotation at *y* lifts its left child *x* up one level and pushes *y* down to the right. Only three pointers change:
+
+1. `y.left` becomes *B* (which was `x.right`).
+2. `x.right` becomes *y*.
+3. Whatever pointed at *y* (its parent, or the root variable) now points at *x*.
+
+### Why it is safe
+
+In-order traversal is **A, x, B, y, C** on both sides, so the keys are in the same order and the tree is still a BST. Subtree *B* is the only part that changes parent, and it fits on both sides: its keys are all between *x* and *y*.
+
+### What it changes
+
+- *A* moves up one level, *C* moves down one level, and *B* stays at the same depth.
+- So a right rotation helps when the **left-left** part of the tree is too deep. When the problem is the **left-right** grandchild (*B*'s side), one rotation does not help, which is why AVL and red-black trees sometimes need a **double rotation**: first rotate at the child to turn left-right into left-left, then rotate at the node.
+
+Try it below: this tree is a left-leaning chain. Click nodes to see their balance (height of left minus height of right).
+
+<TreeViz values="[30,20,null,10]" avl caption="AVL mode: insert 5 to see an automatic LL rotation, or start again and insert 25 instead of 10 to see LR." />
+
+## Code
+
+On the plain `TreeNode`, a rotation returns the new subtree root and the caller re-links it. Balanced-tree implementations also update the stored height or size of the two moved nodes, lower node first.
+
+<JavaSource file="dsa/trees/balanced/Rotations.java" region="rotations" />
+
+### Rebalancing everything with rotations: Day–Stout–Warren
+
+DSW (1976 and 1986) rebalances any BST in O(n) time and **O(1)** extra space, using only rotations:
+
+1. **Tree to vine.** Walk down the right spine. Whenever the current node has a left child, rotate right. Each rotation moves one node onto the spine, so after at most n rotations the tree is a sorted right-going list.
+2. **Vine to tree.** Do a round of left rotations at every second node on the spine: each pair becomes a parent with a left child, which halves the spine's length. Repeat about log₂ n times. A first, partial round makes the bottom level fill from the left, so the result has minimum height.
+
+<JavaSource file="dsa/trees/balanced/Rotations.java" region="dsw" />
+
+The tests run DSW on chains of every size from 0 to 300 and check that the height is exactly ⌊log₂ n⌋.
+
+## Complexity
+
+| Operation | Time | Extra space |
+| --- | --- | --- |
+| One rotation | O(1) | O(1) |
+| DSW full rebalance | O(n) | O(1) |
+
+<details>
+<summary>Any BST can be turned into any other BST on the same keys with at most 2n − 6 rotations</summary>
+
+Turning a tree into the right-going vine takes at most n − 1 right rotations, because each one adds a node to the right spine. Reversing that process turns the vine into any target tree. Sleator, Tarjan and Thurston (1988) sharpened the bound to 2n − 6 for large n, and showed it is tight. This is why "rotation distance" between trees is a well-studied measure, and why rotations are a complete toolkit for reshaping BSTs.
+</details>
+
+## In the real world
+
+- Every balanced tree library uses rotations: Java's `TreeMap`, C++'s `std::map`, the Linux kernel's `rbtree`.
+- **Batch rebalancing.** Systems that build a tree once and read it many times can insert carelessly and run a single O(n) rebalance (DSW, or "in-order to sorted array, then build from the middle") instead of balancing on every insert.
+- **Scapegoat trees** do exactly that locally: when a subtree becomes too unbalanced, rebuild just that subtree perfectly. They need no per-node balance data at all.
+
+## Practice
+
+- [1382. Balance a Binary Search Tree](https://leetcode.com/problems/balance-a-binary-search-tree/): solve it with DSW.
+- On paper: insert 1 to 7 in order into an empty tree, then apply DSW step by step.
+
+## Interview angle
+
+- *"Why don't rotations break the BST property?"* In-order is unchanged; subtree B stays between x and y.
+- *"When is a single rotation not enough?"* When the heavy grandchild is on the inside (left-right or right-left). Draw the zig-zag shape and show the double rotation.

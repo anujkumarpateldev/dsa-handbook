@@ -1,0 +1,66 @@
+---
+title: Choosing a balanced tree
+description: AVL, red-black, treap, splay tree, skip list or B-tree? A comparison by guarantees, update cost, memory, concurrency and what production systems actually picked.
+sidebar:
+  order: 7
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** pick the right ordered structure for a system design question and defend the choice with concrete trade-offs and real-world examples.
+
+## Side by side
+
+| | AVL | Red-black | Treap | Splay | Skip list |
+| --- | --- | --- | --- | --- | --- |
+| Guarantee | worst case | worst case | expected | amortised | expected |
+| Height | ≤ 1.44 log₂ n | ≤ 2 log₂ n | about 1.39 log₂ n average depth | can be n | about log₂ n levels |
+| Rotations per insert | ≤ 1 (single or double) | ≤ 2 | < 2 expected | O(log n) amortised | none |
+| Rotations per delete | O(log n) | ≤ 3 | < 2 expected | O(log n) amortised | none |
+| Extra data per node | height (or 2-bit balance) | 1 colour bit | priority | none | about 1 extra pointer |
+| Search writes to tree? | no | no | no | **yes** | no |
+| Split / merge | O(log n), complex | O(log n), complex | **O(log n), simple** | O(log n), simple | O(log n) |
+| Concurrent access | locks | locks | locks | hard | **lock-free possible** |
+| Code size | medium | large | small | small | small |
+
+The handbook's experiment with one million keys (heights; lower is better):
+
+| Input | AVL | LLRB | Treap | Skip list levels |
+| --- | --- | --- | --- | --- |
+| Sorted | 19 | 19 | 46 | 26 |
+| Random | 23 | 27 | 49 | 26 |
+| Plain BST, for comparison | 999,999 (sorted) | | | |
+
+## Decision guide
+
+- **You need a general-purpose ordered map in a library:** red-black. Bounded worst case, few rotations on update, and battle-tested. That is why `TreeMap`, `std::map` and the Linux kernel use it.
+- **Lookups vastly outnumber updates:** AVL, for slightly shorter paths. Or, if the data rarely changes at all, a **sorted array** with binary search: half the memory and far better cache behaviour.
+- **Many threads read and write concurrently:** a skip list (`ConcurrentSkipListMap`), or a concurrent B-tree variant.
+- **You need split, merge or range cut-and-paste:** a treap (or a splay tree).
+- **Access patterns are skewed and single-threaded:** a splay tree adapts to hot keys automatically.
+- **Data lives on disk or SSD, or is too large for memory:** none of the above. Use a **B-tree or B+ tree** (or an LSM tree for write-heavy workloads), covered in [Module 6](../../06-disk-trees/). With hundreds of keys per node, height is 3 to 4 even for billions of keys.
+- **Data fits in CPU cache-sized blocks and speed matters most:** cache-conscious layouts such as B-trees in memory (Rust's `BTreeMap` and Google's `btree_map` for C++ are B-trees for exactly this reason) often beat binary trees by a wide margin, because one cache miss loads many keys.
+
+<Aside type="tip" title="The principal-level answer">
+In a design interview, avoid naming one structure as "the best". Name the access pattern first (read/write ratio, concurrency, memory vs disk, need for ranges or ranks), then choose, and say what would make you change your mind.
+</Aside>
+
+## In the real world
+
+| System | Structure | Why |
+| --- | --- | --- |
+| Java `TreeMap`, C++ `std::map` | red-black tree | general purpose, bounded updates |
+| Java `HashMap` collision buckets | red-black tree | bound worst-case lookup under hash flooding |
+| Linux kernel (`rbtree`) | red-black tree | scheduler, timers, memory areas |
+| Java `ConcurrentSkipListMap` | skip list | lock-free concurrent ordered map |
+| Redis sorted sets | skip list with spans | simple, fast rank queries |
+| LevelDB / RocksDB memtable | skip list | concurrent reads while writing |
+| Rust `BTreeMap` | in-memory B-tree | cache efficiency |
+| PostgreSQL, MySQL InnoDB, SQLite indexes | B+ tree | disk pages |
+| FreeBSD VM map | splay tree (historically) | locality of page faults |
+
+## Interview angle
+
+- *"Design an in-memory ordered key-value store used by many threads."* Skip list or lock-striped B-tree; discuss why rebalancing rotations make concurrent BSTs hard.
+- *"Why does Rust use a B-tree for its ordered map?"* Cache lines: a node with up to 11 keys is searched with a few cache misses instead of one per level.
+- *"What would you use for a leaderboard with ranks?"* An augmented balanced tree or a skip list with spans, as Redis does.

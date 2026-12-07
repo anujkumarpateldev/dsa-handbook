@@ -1,0 +1,92 @@
+---
+title: Splay trees
+description: Self-adjusting trees with no balance data at all, the zig, zig-zig and zig-zag steps, amortised O(log n) by the potential method, and why caches like them.
+sidebar:
+  order: 5
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** explain how a splay tree reorganises itself, prove its amortised O(log n) bound with a potential function, and say when its self-adjusting behaviour beats a balanced tree.
+
+## Concept
+
+A **splay tree** (Sleator and Tarjan, 1985) stores **no balance information**. Instead, every time a key is accessed (searched, inserted or deleted), it is moved to the **root** by a sequence of rotations called **splaying**. Individual operations can be slow, but any sequence of *m* operations on a tree of up to *n* keys takes O(m log n) in total.
+
+### The three splay steps
+
+Let *x* be the node being splayed, *p* its parent and *g* its grandparent.
+
+| Step | When | What to do |
+| --- | --- | --- |
+| **zig** | *p* is the root | rotate at *p* (one rotation) |
+| **zig-zig** | *x* and *p* are both left children (or both right) | rotate at *g* **first**, then at *p* |
+| **zig-zag** | *x* is a right child and *p* a left child (or the reverse) | rotate at *p*, then at *g* (an AVL-style double rotation) |
+
+The zig-zig order matters. Rotating *x* up one level at a time (always at its current parent) also brings *x* to the root, but on a chain it only moves the chain; doing the grandparent first **roughly halves the depth of every node on the access path**. That halving is where the amortised bound comes from.
+
+### Operations
+
+- **search(k):** splay k (or the last node on its search path) to the root.
+- **insert(k):** splay k's neighbour to the root, then make k the new root with the old root as one child.
+- **delete(k):** splay k to the root and remove it, leaving two subtrees *L* and *R*. Splay the maximum of *L* to its root (it then has no right child) and attach *R* as its right child.
+
+## Code
+
+<JavaSource file="dsa/trees/balanced/SplayTree.java" region="splay" />
+
+<JavaSource file="dsa/trees/balanced/SplayTree.java" region="ops" />
+
+The tests check that every accessed or inserted key ends up at the root, and that the contents always match `TreeSet`.
+
+## Complexity
+
+| Operation | Amortised | Worst case for one operation |
+| --- | --- | --- |
+| search, insert, delete | O(log n) | O(n) |
+| any m operations | O(m log n) total | |
+| accessing all keys in sorted order | O(n) total | |
+
+<details>
+<summary>Proof sketch: amortised O(log n) with the potential method</summary>
+
+Give each node *x* a **rank** r(x) = log₂(size of x's subtree), and define the tree's potential Φ as the sum of all ranks. A balanced tree has low potential (about n); a chain has high potential (about n log n). The **amortised cost** of an operation is its real cost (rotations) plus the change in Φ.
+
+The **access lemma** says: splaying *x* in a tree with root *t* has amortised cost at most 3(r(t) − r(x)) + 1 ≤ 3 log₂ n + 1. It is proved step by step: each zig-zig or zig-zag step costs at most 3(r′(x) − r(x)) in amortised terms, where r′ is the rank after the step, and these terms telescope along the path. Only the single zig step at the end adds the + 1.
+
+Summing over m operations: total real cost = total amortised cost − (Φ_end − Φ_start) ≤ m(3 log₂ n + 1) + n log₂ n, since Φ is always between 0 and n log₂ n. So m operations cost O((m + n) log n). ∎
+
+The surprising part is that an expensive splay of a deep node **pays for itself** by making the tree much shallower, which is why a costly single operation cannot repeat.
+</details>
+
+The tests measure the **sequential access theorem**: starting from a chain of n keys (the worst possible shape), accessing every key in sorted order takes a constant number of rotations per key, which does not grow as n grows.
+
+### Beyond O(log n)
+
+Splay trees adapt to the access pattern:
+
+- **Static optimality:** for any fixed access frequencies, a splay tree is within a constant factor of the best static BST for those frequencies, without knowing them.
+- **Working set:** accessing a key that was used recently is cheap: O(log t), where t is the number of distinct keys accessed since its last use.
+
+Whether splay trees are within a constant factor of **every** BST algorithm on every access sequence (the "dynamic optimality conjecture") has been open since 1985.
+
+<Aside type="caution" title="Reads become writes">
+Every search changes the tree. That makes splay trees awkward for concurrent readers (a lookup needs a write lock), unfriendly to CPU caches shared between threads, and unsuitable when individual operations must be fast (real-time systems), because one access can cost O(n).
+</Aside>
+
+## In the real world
+
+- **FreeBSD's virtual memory system** has kept each process's memory map entries in a splay tree, exploiting the fact that page faults tend to hit the same few regions repeatedly.
+- **Caches and compressors** with skewed access patterns (a few hot keys) benefit from the working-set property. Splay trees have been used in data compression (splay-tree coding) and in network routers' lookup caches.
+- **Link-cut trees**, used in network-flow algorithms and dynamic connectivity, are built from splay trees.
+
+## Practice
+
+- Implement a splay tree, then measure: access 10 hot keys 90% of the time among 100,000 keys. Compare total rotations and depth against your AVL tree.
+- On paper: insert 1 to 6 in order into an empty splay tree, then search for 1. Draw the tree after the search. <details><summary>Answer</summary>Each insert makes the new key the root, so after inserting 1 to 6 the tree is a left-going chain 6, 5, 4, 3, 2, 1 of height 5. Splaying 1 (two zig-zig steps, then a zig) gives: root 1; its right child 6; 6's left child 4; 4's children are 2 (which has right child 3) and 5. The height drops from 5 to 4, and the long chain has been folded into a bushier shape, so the next accesses in that area are cheaper.</details>
+
+## Interview angle
+
+- *"When would you choose a splay tree?"* Skewed or bursty access patterns, single-threaded, where amortised bounds are acceptable. Not for real-time latency or heavy concurrent reads.
+- *"What is amortised analysis?"* A guarantee on the total cost of any sequence, not on each operation. Contrast it with expected cost (treaps, random input) and worst-case cost (AVL, red-black).

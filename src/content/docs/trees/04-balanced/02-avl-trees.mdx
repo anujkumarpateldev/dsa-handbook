@@ -1,0 +1,112 @@
+---
+title: AVL trees
+description: The first self-balancing BST, its four rebalancing cases, the Fibonacci proof that its height is under 1.44 log₂ n, and how insert and delete differ.
+sidebar:
+  order: 2
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** implement an AVL tree with insert and delete, identify the LL, LR, RR and RL cases on sight, and prove that an AVL tree's height is O(log n).
+
+## Concept
+
+An **AVL tree** (Adelson-Velsky and Landis, 1962) is a BST where every node satisfies:
+
+> |height(left subtree) − height(right subtree)| ≤ 1
+
+The difference is the node's **balance factor**, so it is always −1, 0 or +1. Each node stores its height so the balance factor is O(1) to compute.
+
+### Rebalancing after an update
+
+Insert or delete as in an ordinary BST. Then walk back **up** the path to the root, recomputing heights. The first node whose balance factor becomes ±2 is fixed with one of four cases, named by the path from that node to the too-tall grandchild:
+
+| Case | Shape | Fix |
+| --- | --- | --- |
+| **LL** | left child is left-heavy (or even) | rotate right at the node |
+| **LR** | left child is right-heavy | rotate left at the child, then right at the node |
+| **RR** | right child is right-heavy (or even) | rotate left at the node |
+| **RL** | right child is left-heavy | rotate right at the child, then left at the node |
+
+Use the tree below. Insert 1 to 7 in increasing order: a plain BST would become a chain, but the AVL tree stays perfectly balanced. Each message names the case used.
+
+<TreeViz values="[]" avl caption="AVL mode. Try 10, 20, 30 (RR), then 25, 28 (RL), and delete keys to see rebalancing after removal." />
+
+### Insert vs delete
+
+- **Insert:** after one fix (single or double rotation), the subtree is back to the **same height it had before the insert**, so nothing above it changes. Insert does **at most one** (single or double) rotation.
+- **Delete:** a fix can leave the subtree **one shorter** than before, which may unbalance its parent. Delete may need a rotation at every level: **O(log n)** rotations in the worst case.
+
+## Code
+
+Each node stores its height (and size, so `select` also works):
+
+<JavaSource file="dsa/trees/balanced/AvlTree.java" region="node" />
+
+Rotations update the moved nodes' heights, lower node first:
+
+<JavaSource file="dsa/trees/balanced/AvlTree.java" region="rotate" />
+
+All four cases in one method, called on every node on the way back up:
+
+<JavaSource file="dsa/trees/balanced/AvlTree.java" region="rebalance" />
+
+Insert and delete are the ordinary BST versions with `rebalance` on the way out:
+
+<JavaSource file="dsa/trees/balanced/AvlTree.java" region="insert" />
+
+<JavaSource file="dsa/trees/balanced/AvlTree.java" region="delete" />
+
+The tests compare against `TreeSet` over thousands of random operations and call this checker every 20 operations:
+
+<JavaSource file="dsa/trees/balanced/AvlTree.java" region="check" />
+
+## Complexity
+
+| Operation | Time | Rotations |
+| --- | --- | --- |
+| search | O(log n) | 0 |
+| insert | O(log n) | at most 1 single or double |
+| delete | O(log n) | O(log n) worst case |
+| Height | ≤ 1.4405 log₂(n + 2) − 0.3277 | |
+
+<details>
+<summary>Proof sketch: the height is O(log n), via Fibonacci numbers</summary>
+
+Let N(h) be the **fewest** nodes an AVL tree of height h can have. The sparsest tree of height h has a root, one subtree of height h − 1 and, as unbalanced as allowed, the other of height h − 2. Each must itself be sparsest:
+
+N(h) = N(h − 1) + N(h − 2) + 1, with N(0) = 1 and N(1) = 2.
+
+Adding 1 to both sides gives N(h) + 1 = (N(h − 1) + 1) + (N(h − 2) + 1): the Fibonacci recurrence. So N(h) = F(h + 3) − 1, where F is the Fibonacci sequence 1, 1, 2, 3, 5, 8, ...
+
+Fibonacci numbers grow like φⁿ/√5 with φ = (1 + √5)/2 ≈ 1.618. So an AVL tree with n nodes has n ≥ N(h) ≈ φ<sup>h+3</sup>/√5, and solving for h gives h ≤ log_φ(n) + O(1) = 1.4405 log₂ n + O(1). ∎
+
+So an AVL tree is never more than about 44% taller than a perfectly balanced tree.
+</details>
+
+The handbook's experiment inserts one million keys:
+
+| Input order | Height | Rotations per insert |
+| --- | --- | --- |
+| Sorted | 19 (the minimum possible, ⌊log₂ 10⁶⌋ = 19) | 1.00 |
+| Random | 23 | 0.70 |
+
+## In the real world
+
+- AVL trees suit **read-heavy** workloads: being more strictly balanced than red-black trees means slightly shorter searches, at the price of more rotations on updates.
+- The **Windows kernel** has used AVL trees for its virtual address descriptor (VAD) tree, which tracks each process's memory regions and is searched on every page fault.
+- Many in-memory database and compiler symbol tables use AVL trees where lookups dominate.
+
+## Practice
+
+- [110. Balanced Binary Tree](https://leetcode.com/problems/balanced-binary-tree/): the AVL condition as a check.
+- [1382. Balance a Binary Search Tree](https://leetcode.com/problems/balance-a-binary-search-tree/): then try building the result by inserting into your own AVL tree.
+- On paper: insert 50, 20, 70, 10, 30, 25 into an empty AVL tree. Which case occurs, and where? <details><summary>Answer</summary>Inserting 25 makes 50 have balance +2; its left child 20 has balance −1, so it is LR at 50: rotate left at 20, then right at 50. The root becomes 30.</details>
+
+## Interview angle
+
+- *"Implement an AVL tree."* Rare in full, but you may be asked for rotations and the four cases. Write `rebalance` as above: it is short and covers everything.
+- *"AVL or red-black?"* AVL: shorter (≤ 1.44 log n vs ≤ 2 log n), better for lookups. Red-black: fewer rotations on updates (at most 2 for insert and 3 for delete), so better when writes are common, and the usual library choice. See [Choosing a balanced tree](../07-choosing/).
+- *"Why can delete need many rotations but insert only one?"* Insert's fix restores the subtree's old height; delete's fix may not.
