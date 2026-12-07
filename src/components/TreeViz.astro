@@ -16,6 +16,8 @@
  *             name ("pre" | "in" | "post" | "level") to preselect it.
  *   bst       Show binary-search-tree controls: insert, search and delete a key,
  *             highlighting the path followed. Values must be numbers. Default false.
+ *   heap      Show min-heap controls: push, pop and heapify, highlighting the
+ *             sift-up / sift-down path. Shows the array view too. Default false.
  *   avl       Like `bst`, but the tree rebalances itself as an AVL tree after
  *             every insert and delete, and reports each rotation. Default false.
  *
@@ -31,15 +33,17 @@ interface Props {
   traversal?: boolean | 'pre' | 'in' | 'post' | 'level';
   bst?: boolean;
   avl?: boolean;
+  heap?: boolean;
 }
 const { values, editable = true, showArray = false, caption, traversal = false, avl = false } = Astro.props;
 const bst = Astro.props.bst || avl;
+const heap = Astro.props.heap ?? false;
 const travOrder = traversal === true ? 'in' : traversal || '';
 ---
 
 <tree-viz
   data-values={values}
-  data-show-array={showArray ? 'true' : 'false'}
+  data-show-array={showArray || heap ? 'true' : 'false'}
   data-traversal={travOrder}
   data-avl={avl ? 'true' : 'false'}
   class="not-content"
@@ -91,7 +95,20 @@ const travOrder = traversal === true ? 'in' : traversal || '';
         </form>
       )
     }
-    {bst && <p class="tv-msg" aria-live="polite"></p>}
+    {
+      heap && (
+        <form class="tv-bst tv-heap">
+          <label>
+            Key
+            <input class="tv-key" type="number" value="1" aria-label="Key" />
+          </label>
+          <button type="submit" data-op="push">Push</button>
+          <button type="button" data-op="pop">Pop min</button>
+          <button type="button" data-op="heapify">Heapify array</button>
+        </form>
+      )
+    }
+    {(bst || heap) && <p class="tv-msg" aria-live="polite"></p>}
     <div class="tv-canvas" role="img" aria-label="Binary tree diagram"></div>
     {
       travOrder && (
@@ -326,7 +343,15 @@ const travOrder = traversal === true ? 'in' : traversal || '';
         input!.value = `[${arr.join(',')}]`;
         this.load(input!.value);
       });
-      const bstForm = this.querySelector<HTMLFormElement>('.tv-bst');
+      const heapForm = this.querySelector<HTMLFormElement>('.tv-heap');
+      heapForm?.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.heapOp('push');
+      });
+      heapForm?.querySelectorAll<HTMLButtonElement>('button[type=button]').forEach((b) =>
+        b.addEventListener('click', () => this.heapOp(b.dataset.op!)),
+      );
+      const bstForm = this.querySelector<HTMLFormElement>('.tv-bst:not(.tv-heap)');
       bstForm?.addEventListener('submit', (e) => {
         e.preventDefault();
         this.bstOp('insert');
@@ -343,9 +368,78 @@ const travOrder = traversal === true ? 'in' : traversal || '';
       this.load(this.dataset.values ?? '[]');
     }
 
+    heapOp(op: string) {
+      const msg = this.querySelector<HTMLElement>('.tv-msg')!;
+      const nodes = all(this.root).sort((x, y) => x.idx - y.idx);
+      if (nodes.some((x, i) => x.idx !== i)) {
+        msg.textContent = 'A heap must be a complete tree (no gaps in the array). Press Draw with a gap-free array first.';
+        return;
+      }
+      const a = nodes.map((x) => Number(x.val));
+      const touched: number[] = [];
+      const swap = (i: number, j: number) => ([a[i], a[j]] = [a[j], a[i]]);
+      const siftDown = (i: number): number => {
+        let swaps = 0;
+        touched.push(i);
+        for (;;) {
+          let c = 2 * i + 1;
+          if (c >= a.length) break;
+          if (c + 1 < a.length && a[c + 1] < a[c]) c++;
+          if (a[i] <= a[c]) break;
+          swap(i, c);
+          swaps++;
+          i = c;
+          touched.push(i);
+        }
+        return swaps;
+      };
+      if (op === 'push') {
+        const raw = this.querySelector<HTMLInputElement>('.tv-heap .tv-key')!.value.trim();
+        const x = Number(raw);
+        if (raw === '' || Number.isNaN(x)) {
+          msg.textContent = 'Type a number first.';
+          return;
+        }
+        a.push(x);
+        let i = a.length - 1;
+        touched.push(i);
+        let swaps = 0;
+        while (i > 0 && a[(i - 1) >> 1] > a[i]) {
+          swap(i, (i - 1) >> 1);
+          i = (i - 1) >> 1;
+          touched.push(i);
+          swaps++;
+        }
+        msg.textContent = `Pushed ${x} at index ${a.length - 1} (the next free slot keeps the tree complete), then sifted up ${swaps} level${swaps === 1 ? '' : 's'}.`;
+      } else if (op === 'pop') {
+        if (!a.length) {
+          msg.textContent = 'The heap is empty.';
+          return;
+        }
+        const top = a[0];
+        const last = a.pop()!;
+        if (a.length) {
+          a[0] = last;
+          const swaps = siftDown(0);
+          msg.textContent = `Popped ${top}. Moved the last element ${last} to the root, then sifted it down ${swaps} level${swaps === 1 ? '' : 's'}.`;
+        } else msg.textContent = `Popped ${top}. The heap is now empty.`;
+      } else {
+        let swaps = 0;
+        for (let i = (a.length >> 1) - 1; i >= 0; i--) swaps += siftDown(i);
+        msg.textContent = `Heapified bottom-up: sifted down every internal node from index ${(a.length >> 1) - 1} to 0, ${swaps} swap${swaps === 1 ? '' : 's'} in total.`;
+      }
+      const input = this.querySelector<HTMLInputElement>('.tv-input');
+      const text = `[${a.join(',')}]`;
+      if (input) input.value = text;
+      this.load(text);
+      const keep = new Set(touched);
+      this.path = new Set(all(this.root).filter((x) => keep.has(x.idx)));
+      this.render();
+    }
+
     bstOp(op: string) {
       const msg = this.querySelector<HTMLElement>('.tv-msg')!;
-      const raw = this.querySelector<HTMLInputElement>('.tv-key')!.value.trim();
+      const raw = this.querySelector<HTMLInputElement>('.tv-bst .tv-key')!.value.trim();
       const key = Number(raw);
       this.path = new Set();
       this.selected = null;

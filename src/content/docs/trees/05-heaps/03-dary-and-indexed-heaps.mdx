@@ -1,0 +1,88 @@
+---
+title: d-ary and indexed heaps
+description: Heaps with more children per node, decrease-key through an index map, and why both matter for Dijkstra's and Prim's algorithms.
+sidebar:
+  order: 3
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** implement a d-ary heap and an indexed priority queue with decrease-key, and explain how they change the running time of Dijkstra's algorithm.
+
+## Concept
+
+### d-ary heaps
+
+Give each node up to *d* children instead of 2. The array layout generalises: the children of *i* are at d·i + 1 to d·i + d, and its parent is at ⌊(i − 1)/d⌋. The height drops to log_d n.
+
+- **push / decrease-key** (sift up) compare with one parent per level: O(log_d n), **cheaper** than binary.
+- **pop** (sift down) must find the smallest of *d* children at every level: O(d log_d n), **more expensive** for large *d*.
+
+So *d* trades cheaper sift-ups against costlier sift-downs. The handbook's experiment counts comparisons per operation with one million random keys:
+
+| d | push n, pop n | push 4n, pop n |
+| --- | --- | --- |
+| 2 | 18.6 | 10.1 |
+| 3 | 17.8 | 9.4 |
+| 4 | 18.9 | 9.8 |
+| 8 | 25.5 | 12.8 |
+| 16 | 38.4 | 19.1 |
+
+<JavaSource file="dsa/trees/heaps/HeapExperiment.java" region="experiment" />
+
+Comparison counts are similar for d = 2 to 4. In practice **4-ary heaps are usually faster** than binary ones anyway: a node's 4 children sit next to each other in memory (often in one cache line), and the tree is half as tall, so pops touch half as many cache lines.
+
+<JavaSource file="dsa/trees/heaps/DaryHeap.java" region="dary" />
+
+### Indexed heaps and decrease-key
+
+Dijkstra's algorithm repeatedly pops the closest unvisited vertex and then may **lower** the tentative distance of its neighbours. A plain heap cannot find a vertex inside its array without an O(n) scan. An **indexed priority queue** fixes this with a second array, `pos[item]`, that records where each item sits in the heap. Every swap updates `pos` for both items, so:
+
+- `contains(item)` is O(1),
+- `decreaseKey(item, k)` finds the item in O(1) and sifts it up in O(log n).
+
+<JavaSource file="dsa/trees/heaps/IndexedMinPQ.java" region="fields" />
+
+<JavaSource file="dsa/trees/heaps/IndexedMinPQ.java" region="decreaseKey" />
+
+### Dijkstra with an indexed heap
+
+<JavaSource file="dsa/trees/heaps/IndexedMinPQ.java" region="dijkstra" />
+
+The tests compare this against Bellman–Ford on 100 random graphs.
+
+<Aside type="tip" title="The lazy alternative with PriorityQueue">
+Java's `PriorityQueue` has no decrease-key. The standard workaround is **lazy deletion**: push a new `(distance, vertex)` pair every time a distance improves, and when popping, skip pairs whose distance is larger than the vertex's current best. The heap can hold up to E entries instead of V, giving O(E log E) = O(E log V). It is simpler, and in practice usually as fast. Use it in interviews unless asked for decrease-key.
+</Aside>
+
+## Complexity
+
+Dijkstra on a graph with V vertices and E edges performs V pops and up to E decrease-keys:
+
+| Priority queue | pop | decrease-key | Dijkstra total |
+| --- | --- | --- | --- |
+| Unsorted array | O(V) | O(1) | O(V²): best for dense graphs |
+| Binary heap (indexed) | O(log V) | O(log V) | O((V + E) log V) |
+| Binary heap, lazy deletion | O(log E) | push O(log E) | O(E log V) |
+| d-ary heap, d = max(2, E/V) | O(d log_d V) | O(log_d V) | O(E log<sub>E/V</sub> V) |
+| Fibonacci heap | O(log V) amortised | **O(1)** amortised | O(E + V log V) |
+
+## In the real world
+
+- **Routing.** Road-network routers (in maps and navigation services) run Dijkstra or A* variants with heavy preprocessing such as contraction hierarchies, but the core loop is still a priority queue of tentative distances.
+- **Network protocols.** OSPF and IS-IS link-state routing compute shortest-path trees with Dijkstra on every topology change.
+- **Go's runtime** uses a 4-ary heap for timers, and many high-performance event loops use 4-ary heaps for the cache reasons above.
+
+## Practice
+
+- [743. Network Delay Time](https://leetcode.com/problems/network-delay-time/): Dijkstra.
+- [1631. Path With Minimum Effort](https://leetcode.com/problems/path-with-minimum-effort/): Dijkstra on a grid with a max-edge cost.
+- [787. Cheapest Flights Within K Stops](https://leetcode.com/problems/cheapest-flights-within-k-stops/): why plain Dijkstra fails with a stop limit.
+- [1584. Min Cost to Connect All Points](https://leetcode.com/problems/min-cost-to-connect-all-points/): Prim's algorithm with a heap (or O(V²) without one, since the graph is complete).
+
+## Interview angle
+
+- *"Your Dijkstra uses PriorityQueue. How do you handle decrease-key?"* Lazy deletion, with the stale-entry check. Mention the indexed heap as the "proper" alternative.
+- *"Why are Fibonacci heaps rarely used despite better bounds?"* Large constant factors, many pointers per node and poor cache behaviour. Binary and 4-ary heaps win in practice for all but huge, dense graphs.
+- *"Dense graph, V = 10,000, E ≈ V²: which queue?"* An unsorted array: O(V²) = 10⁸ beats O(E log V) ≈ 1.3 × 10⁹.

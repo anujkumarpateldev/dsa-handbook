@@ -1,0 +1,84 @@
+---
+title: Heapify and heapsort
+description: Building a heap in O(n) with bottom-up sift-down, the proof via the sum of node heights, and heapsort with its strengths and weaknesses.
+sidebar:
+  order: 2
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** build a heap from n items in O(n), prove that bound, implement heapsort in place, and explain why heapsort is rarely the default sort despite its O(n log n) worst case.
+
+## Concept
+
+### Two ways to build a heap
+
+**Top-down:** push the items one at a time. Each push may sift up to the root, so this is O(n log n) in the worst case (for example, inserting keys in decreasing order into a min-heap).
+
+**Bottom-up (Floyd, 1964):** put all n items into the array as they are, then fix heap order from the bottom up. Leaves are already heaps of size 1. Walk backwards over the **internal** nodes, from index ⌊n/2⌋ − 1 down to 0, and sift each one down. When node *i* is sifted, both of its subtrees are already heaps, so after the sift, *i*'s subtree is a heap too.
+
+Bottom-up is **O(n)**. The intuition: most nodes are near the bottom, and sift-down from a node costs only that node's *height*, which is small for most nodes. Sift-up from a node costs its *depth*, which is large for most nodes.
+
+Try it: press **Heapify array** below. The array starts in descending order, the worst case for a min-heap.
+
+<TreeViz values="[9,8,7,6,5,4,3,2,1]" heap />
+
+### Heapsort
+
+Build a **max**-heap in O(n). The largest item is at index 0: swap it with the last item, so it lands in its final sorted position, and shrink the heap by one. Sift the new root down. Repeat n − 1 times. The array ends sorted in ascending order, in place, with O(1) extra space.
+
+## Code
+
+<JavaSource file="dsa/trees/heaps/BinaryHeap.java" region="heapify" />
+
+<JavaSource file="dsa/trees/heaps/HeapSort.java" region="sort" />
+
+## Complexity
+
+| | Time | Extra space |
+| --- | --- | --- |
+| Heapify (bottom-up) | **O(n)**, at most about 2n comparisons | O(1) |
+| n pushes (top-down) | O(n log n) worst case | O(1) |
+| Heapsort | O(n log n) worst, average and best | O(1) |
+
+<details>
+<summary>Proof sketch: bottom-up heapify is O(n)</summary>
+
+Sifting down a node of height *h* costs at most *h* swaps. A complete tree with *n* nodes has at most ⌈n / 2<sup>h+1</sup>⌉ nodes of height *h*: half the nodes are leaves (height 0), a quarter have height 1, and so on. So the total work is at most
+
+Σ over h ≥ 0 of (n / 2<sup>h+1</sup>) · h = (n/2) · Σ h / 2<sup>h</sup> = (n/2) · 2 = n.
+
+The series Σ h/2<sup>h</sup> converges to 2 (see the [math cheat sheet](../../../reference/math/)). So the total number of swaps is at most n, and comparisons at most about 2n. ∎
+
+Compare top-down: a node at depth *d* may sift up *d* levels, and half the nodes have depth about log₂ n, so the total can be Θ(n log n).
+</details>
+
+<details>
+<summary>Why heapsort cannot be faster than O(n log n)</summary>
+
+If you could build a heap in O(n) **and** pop all items in o(n log n), you would have a comparison sort faster than the Ω(n log n) lower bound. So pops must cost Ω(log n) on average. This is also a nice sanity check on the heapify bound: building is cheap because a heap is "less sorted" than a sorted array.
+</details>
+
+<Aside type="note" title="Why heapsort is rarely the default">
+Heapsort has a guaranteed O(n log n) worst case and O(1) space, but it is **not stable** (equal keys can be reordered) and its memory access pattern jumps between index *i* and 2i, so it misses the CPU cache far more than quicksort or merge sort on large arrays. In practice it is 2 to 3 times slower than a good quicksort.
+</Aside>
+
+## In the real world
+
+- **Introsort** (C++ `std::sort`) runs quicksort but switches to **heapsort** if the recursion gets too deep, which caps the worst case at O(n log n) without paying heapsort's cost in normal cases.
+- The **Linux kernel's** generic `sort()` is a heapsort: no recursion, no extra memory, and a guaranteed worst case, which matter more in the kernel than raw speed.
+- `new PriorityQueue<>(collection)` in Java uses bottom-up heapify, so building from a known collection is O(n), not O(n log n).
+
+## Practice
+
+- [912. Sort an Array](https://leetcode.com/problems/sort-an-array/): implement heapsort.
+- [215. Kth Largest Element in an Array](https://leetcode.com/problems/kth-largest-element-in-an-array/): heapify all n items in O(n) and pop k times, for O(n + k log n). Compare with the size-k heap in lesson 5.
+- On paper: heapify [9, 8, 7, 6, 5, 4, 3, 2, 1] into a min-heap and count the swaps. Check with the diagram above.
+
+## Interview angle
+
+- *"What is the complexity of building a heap?"* O(n), and be ready to give the sum-of-heights argument. Saying O(n log n) is a classic mark-down.
+- *"Why sift down from n/2 − 1 and not from n − 1?"* Indices from ⌊n/2⌋ onwards are leaves; they have no children to compare with.
+- *"Is heapsort stable? Is it adaptive?"* Neither. Already sorted input costs the same O(n log n).
