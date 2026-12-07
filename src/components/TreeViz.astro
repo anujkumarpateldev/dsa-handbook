@@ -11,6 +11,9 @@
  *   editable  Show an input so readers can type their own tree. Default true.
  *   showArray Show the array (heap-style) representation under the tree. Default false.
  *   caption   Optional caption under the figure.
+ *   traversal Show step-through controls for pre/in/post/level order, with the
+ *             stack or queue contents at each step. Default false. Pass an order
+ *             name ("pre" | "in" | "post" | "level") to preselect it.
  *
  * Clicking a node shows its depth, height, subtree size, parent and its
  * index in the array representation. The panel also classifies the whole
@@ -21,11 +24,13 @@ interface Props {
   editable?: boolean;
   showArray?: boolean;
   caption?: string;
+  traversal?: boolean | 'pre' | 'in' | 'post' | 'level';
 }
-const { values, editable = true, showArray = false, caption } = Astro.props;
+const { values, editable = true, showArray = false, caption, traversal = false } = Astro.props;
+const travOrder = traversal === true ? 'in' : traversal || '';
 ---
 
-<tree-viz data-values={values} data-show-array={showArray ? 'true' : 'false'} class="not-content">
+<tree-viz data-values={values} data-show-array={showArray ? 'true' : 'false'} data-traversal={travOrder} class="not-content">
   <figure class="tv">
     {
       editable && (
@@ -40,7 +45,34 @@ const { values, editable = true, showArray = false, caption } = Astro.props;
       )
     }
     <p class="tv-error" role="alert" hidden></p>
+    {
+      travOrder && (
+        <div class="tv-trav">
+          <label>
+            Order
+            <select class="tv-order" aria-label="Traversal order">
+              <option value="pre" selected={travOrder === 'pre'}>Pre-order (root, left, right)</option>
+              <option value="in" selected={travOrder === 'in'}>In-order (left, root, right)</option>
+              <option value="post" selected={travOrder === 'post'}>Post-order (left, right, root)</option>
+              <option value="level" selected={travOrder === 'level'}>Level-order (BFS)</option>
+            </select>
+          </label>
+          <button type="button" class="tv-reset">Reset</button>
+          <button type="button" class="tv-back" aria-label="Step back">◀</button>
+          <button type="button" class="tv-step" aria-label="Step forward">▶</button>
+          <button type="button" class="tv-play">Play</button>
+        </div>
+      )
+    }
     <div class="tv-canvas" role="img" aria-label="Binary tree diagram"></div>
+    {
+      travOrder && (
+        <div class="tv-trace" aria-live="polite">
+          <div><span class="tv-k">Output</span> <span class="tv-out"></span></div>
+          <div><span class="tv-k tv-ck">Stack (top on right)</span> <span class="tv-box"></span></div>
+        </div>
+      )
+    }
     <div class="tv-array"></div>
     <dl class="tv-stats"></dl>
     {caption ? <figcaption>{caption}</figcaption> : <p class="tv-hint">Click a node to inspect it.</p>}
@@ -116,6 +148,61 @@ const { values, editable = true, showArray = false, caption } = Astro.props;
     return { n, h, full, complete, perfect, balanced, leaves };
   }
 
+  type Frame = { visit: Node; box: Node[] };
+
+  /** Each frame = one node being visited, plus the stack/queue right after the visit. */
+  function trace(root: Node | null, order: string): Frame[] {
+    const frames: Frame[] = [];
+    if (!root) return frames;
+    if (order === 'level') {
+      const q: Node[] = [root];
+      while (q.length) {
+        const n = q.shift()!;
+        if (n.left) q.push(n.left);
+        if (n.right) q.push(n.right);
+        frames.push({ visit: n, box: [...q] });
+      }
+    } else if (order === 'pre') {
+      const st: Node[] = [root];
+      while (st.length) {
+        const n = st.pop()!;
+        if (n.right) st.push(n.right);
+        if (n.left) st.push(n.left);
+        frames.push({ visit: n, box: [...st] });
+      }
+    } else if (order === 'in') {
+      const st: Node[] = [];
+      let cur: Node | null = root;
+      while (cur || st.length) {
+        while (cur) {
+          st.push(cur);
+          cur = cur.left;
+        }
+        const n = st.pop()!;
+        frames.push({ visit: n, box: [...st] });
+        cur = n.right;
+      }
+    } else {
+      const st: Node[] = [];
+      let cur: Node | null = root;
+      let prev: Node | null = null;
+      while (cur || st.length) {
+        while (cur) {
+          st.push(cur);
+          cur = cur.left;
+        }
+        const top = st[st.length - 1];
+        if (top.right && top.right !== prev) cur = top.right;
+        else {
+          st.pop();
+          frames.push({ visit: top, box: [...st] });
+          prev = top;
+        }
+      }
+    }
+    return frames;
+  }
+
   function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) {
     const e = document.createElementNS(SVG_NS, tag);
     for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
@@ -125,6 +212,9 @@ const { values, editable = true, showArray = false, caption } = Astro.props;
   class TreeViz extends HTMLElement {
     root: Node | null = null;
     selected: Node | null = null;
+    frames: Frame[] = [];
+    step = 0; // number of frames shown
+    timer: number | undefined;
 
     connectedCallback() {
       const form = this.querySelector<HTMLFormElement>('.tv-form');
@@ -140,7 +230,43 @@ const { values, editable = true, showArray = false, caption } = Astro.props;
         input!.value = `[${arr.join(',')}]`;
         this.load(input!.value);
       });
+      const order = this.querySelector<HTMLSelectElement>('.tv-order');
+      order?.addEventListener('change', () => this.retrace());
+      this.querySelector('.tv-reset')?.addEventListener('click', () => this.go(0));
+      this.querySelector('.tv-back')?.addEventListener('click', () => this.go(this.step - 1));
+      this.querySelector('.tv-step')?.addEventListener('click', () => this.go(this.step + 1));
+      this.querySelector('.tv-play')?.addEventListener('click', () => this.togglePlay());
       this.load(this.dataset.values ?? '[]');
+    }
+
+    retrace() {
+      this.stop();
+      const order = this.querySelector<HTMLSelectElement>('.tv-order');
+      this.frames = order ? trace(this.root, order.value) : [];
+      const ck = this.querySelector('.tv-ck');
+      if (ck && order) ck.textContent = order.value === 'level' ? 'Queue (front on left)' : 'Stack (top on right)';
+      this.step = 0;
+    }
+
+    go(step: number) {
+      this.step = Math.max(0, Math.min(this.frames.length, step));
+      if (this.step === this.frames.length) this.stop();
+      this.render();
+    }
+
+    togglePlay() {
+      if (this.timer !== undefined) return this.stop();
+      if (this.step >= this.frames.length) this.step = 0;
+      this.querySelector('.tv-play')!.textContent = 'Pause';
+      this.timer = window.setInterval(() => this.go(this.step + 1), 800);
+      this.go(this.step + 1);
+    }
+
+    stop() {
+      if (this.timer !== undefined) window.clearInterval(this.timer);
+      this.timer = undefined;
+      const b = this.querySelector('.tv-play');
+      if (b) b.textContent = 'Play';
     }
 
     load(text: string) {
@@ -149,6 +275,7 @@ const { values, editable = true, showArray = false, caption } = Astro.props;
         this.root = parse(text);
         this.selected = null;
         err.hidden = true;
+        this.retrace();
         this.render();
       } catch (e) {
         err.textContent = (e as Error).message;
@@ -182,6 +309,10 @@ const { values, editable = true, showArray = false, caption } = Astro.props;
 
       const sel = this.selected;
       const inSubtree = new Set(sel ? all(sel) : []);
+      const shown = this.frames.slice(0, this.step);
+      const visited = new Set(shown.map((f) => f.visit));
+      const current = shown.length ? shown[shown.length - 1].visit : null;
+      const waiting = new Set(shown.length ? shown[shown.length - 1].box : []);
       for (const n of nodes) {
         for (const c of [n.left, n.right]) {
           if (!c) continue;
@@ -192,7 +323,9 @@ const { values, editable = true, showArray = false, caption } = Astro.props;
       }
       for (const n of nodes) {
         const p = pos.get(n)!;
-        const g = el('g', { class: 'tv-node' + (n === sel ? ' sel' : inSubtree.has(n) ? ' sub' : ''), tabindex: 0, role: 'button' });
+        const cls =
+          n === sel ? ' sel' : n === current ? ' cur' : visited.has(n) ? ' done' : waiting.has(n) ? ' wait' : inSubtree.has(n) ? ' sub' : '';
+        const g = el('g', { class: 'tv-node' + cls, tabindex: 0, role: 'button' });
         g.setAttribute('aria-label', `Node ${n.val}`);
         g.append(el('circle', { cx: p.x, cy: p.y, r: R }));
         const t = el('text', { x: p.x, y: p.y, 'dominant-baseline': 'central', 'text-anchor': 'middle' });
@@ -212,6 +345,12 @@ const { values, editable = true, showArray = false, caption } = Astro.props;
         svg.append(g);
       }
       canvas.append(svg);
+      const out = this.querySelector('.tv-out');
+      if (out) {
+        out.textContent = shown.length ? shown.map((f) => f.visit.val).join(', ') : '(press ▶ to start)';
+        const last = shown[shown.length - 1];
+        this.querySelector('.tv-box')!.textContent = last ? '[' + last.box.map((x) => x.val).join(', ') + ']' : '';
+      }
       this.renderArray(nodes);
       this.renderStats();
     }
@@ -365,6 +504,55 @@ const { values, editable = true, showArray = false, caption } = Astro.props;
   }
   .tv-canvas :global(.tv-node.sel text) {
     fill: var(--sl-color-black);
+  }
+  .tv-canvas :global(.tv-node.done circle) {
+    fill: var(--sl-color-gray-5);
+    stroke: var(--sl-color-gray-3);
+  }
+  .tv-canvas :global(.tv-node.wait circle) {
+    stroke: var(--sl-color-orange);
+    stroke-dasharray: 4 3;
+  }
+  .tv-canvas :global(.tv-node.cur circle) {
+    fill: var(--sl-color-green);
+    stroke: var(--sl-color-green-high);
+  }
+  .tv-canvas :global(.tv-node.cur text) {
+    fill: var(--sl-color-black);
+  }
+  .tv-trav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+    margin-bottom: 0.5rem;
+  }
+  .tv-trav label {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+  }
+  .tv-trav select,
+  .tv-trav button {
+    padding: 0.35rem 0.6rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--sl-color-gray-5);
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    cursor: pointer;
+  }
+  .tv-trace {
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-sm);
+    margin-top: 0.5rem;
+  }
+  .tv-trace .tv-k {
+    display: inline-block;
+    min-width: 11rem;
+    font-family: var(--sl-font-system);
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
   }
   .tv-array :global(.tv-array-label) {
     font-size: var(--sl-text-xs);

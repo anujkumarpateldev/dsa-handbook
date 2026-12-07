@@ -1,0 +1,107 @@
+---
+title: Module 2 practice
+description: Traversal problems grouped by technique, with hints, a worked solution for Binary Tree Maximum Path Sum, and design questions.
+sidebar:
+  order: 7
+  badge:
+    text: Practice
+    variant: tip
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+Timer: 10 minutes for easy, 20 for medium, 35 for hard. Name the traversal and the direction information flows before you code.
+
+## Problems
+
+| # | Problem | Level | Technique |
+| --- | --- | --- | --- |
+| 1 | [94. Inorder Traversal](https://leetcode.com/problems/binary-tree-inorder-traversal/) | Easy | Iterative and Morris |
+| 2 | [145. Postorder Traversal](https://leetcode.com/problems/binary-tree-postorder-traversal/) | Easy | Iterative with `prev` |
+| 3 | [112. Path Sum](https://leetcode.com/problems/path-sum/) | Easy | Pass down |
+| 4 | [101. Symmetric Tree](https://leetcode.com/problems/symmetric-tree/) | Easy | Two pointers into one tree |
+| 5 | [637. Average of Levels](https://leetcode.com/problems/average-of-levels-in-binary-tree/) | Easy | BFS level size |
+| 6 | [1448. Count Good Nodes](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) | Medium | Pass down the max so far |
+| 7 | [129. Sum Root to Leaf Numbers](https://leetcode.com/problems/sum-root-to-leaf-numbers/) | Medium | Pass down |
+| 8 | [199. Right Side View](https://leetcode.com/problems/binary-tree-right-side-view/) | Medium | BFS or DFS by depth |
+| 9 | [103. Zigzag Level Order](https://leetcode.com/problems/binary-tree-zigzag-level-order-traversal/) | Medium | BFS |
+| 10 | [662. Maximum Width](https://leetcode.com/problems/maximum-width-of-binary-tree/) | Medium | BFS with heap indices |
+| 11 | [173. BST Iterator](https://leetcode.com/problems/binary-search-tree-iterator/) | Medium | Pausable in-order |
+| 12 | [105. Build from Preorder and Inorder](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-inorder-traversal/) | Medium | Reconstruction |
+| 13 | [114. Flatten to Linked List](https://leetcode.com/problems/flatten-binary-tree-to-linked-list/) | Medium | Pre-order, O(1) space |
+| 14 | [863. All Nodes Distance K](https://leetcode.com/problems/all-nodes-distance-k-in-binary-tree/) | Medium | Add parent links, then BFS |
+| 15 | [987. Vertical Order Traversal](https://leetcode.com/problems/vertical-order-traversal-of-a-binary-tree/) | Hard | BFS + sort |
+| 16 | [124. Binary Tree Maximum Path Sum](https://leetcode.com/problems/binary-tree-maximum-path-sum/) | Hard | Return up, global max |
+| 17 | [297. Serialize and Deserialize](https://leetcode.com/problems/serialize-and-deserialize-binary-tree/) | Hard | Pre-order with nulls |
+| 18 | [99. Recover BST](https://leetcode.com/problems/recover-binary-search-tree/) | Medium | Morris in-order |
+
+## Hints
+
+<details>
+<summary>4. Symmetric Tree</summary>
+
+Write `mirror(a, b)`: both null is true; one null is false; otherwise `a.val == b.val && mirror(a.left, b.right) && mirror(a.right, b.left)`. Iteratively, push pairs onto a queue.
+</details>
+
+<details>
+<summary>11. BST Iterator</summary>
+
+Keep the in-order stack as a field. The constructor pushes the left spine. `next()` pops, then pushes the left spine of the popped node's right child. Amortised O(1) per call, O(h) memory.
+</details>
+
+<details>
+<summary>13. Flatten</summary>
+
+For each node with a left child: find the rightmost node of the left subtree, attach the current right subtree there, move the left subtree to the right, and set left to null. Advance right. It is Morris pre-order where the threads are kept.
+</details>
+
+<details>
+<summary>14. All Nodes Distance K</summary>
+
+A tree is an undirected graph once you can go up. One DFS records each node's parent in a map, then BFS from the target over left, right and parent with a visited set, stopping at distance K.
+</details>
+
+<details>
+<summary>18. Recover BST</summary>
+
+In-order of a BST is sorted. Two swapped values create one or two "descents" (prev > cur). The first wrong node is `prev` at the first descent; the second is `cur` at the last descent. Swap their values back.
+</details>
+
+## Worked solution: 124. Binary Tree Maximum Path Sum
+
+A path can start and end anywhere, but it bends at most once, at its highest node. So for each node *v*, the best path whose highest node is *v* is:
+
+`v.val + max(0, best downward path from v.left) + max(0, best downward path from v.right)`
+
+(`max(0, ...)` drops a branch that would only lower the sum.)
+
+The helper returns **up** the best *downward* path starting at *v*, which may use only one child, because a parent can extend a path through only one branch. It updates a global answer with the bent path through both children.
+
+<JavaSource file="dsa/trees/traversals/MaxPathSum.java" region="maxPathSum" />
+
+O(n) time, O(h) space. The pattern is "return one thing up, record another globally". It also solves diameter (543), longest univalue path (687) and longest zigzag (1372).
+
+<Aside type="tip">
+Initialise `best` to `Integer.MIN_VALUE`, not 0: a tree of all negative values must return its largest single node.
+</Aside>
+
+## Interview and design questions
+
+<details>
+<summary>1. A comment system stores threaded replies. Rendering needs the thread in display order, and moderators need "delete this comment and all replies". Which traversal and which storage?</summary>
+
+Display order is pre-order (a comment, then its replies). Store `parent_id` per comment (easy inserts), and either compute pre-order in the application, or add a materialised path such as `0001/0004/0009` so `ORDER BY path` returns pre-order directly and `WHERE path LIKE '0001/0004/%'` selects a subtree. Deletion of a subtree is post-order if you must delete children first (foreign keys) or a single range delete with the path. Cap nesting depth in the UI and the API so recursive renderers stay safe.
+</details>
+
+<details>
+<summary>2. You must stream a 50 GB tree from disk to a client without loading it into memory. What format and traversal?</summary>
+
+Pre-order with null markers (or child counts) can be written and read in one pass with memory proportional to the depth, not the size. Level-order needs a queue as wide as the widest level, which can be huge. Add framing (length prefixes, checksums per chunk) so a client can resume after a dropped connection.
+</details>
+
+<details>
+<summary>3. When is Morris traversal the right production choice?</summary>
+
+Rarely: when memory is fixed and tiny, the tree is private to one thread, and the traversal always runs to completion. Otherwise an O(h) explicit stack is simpler, safer and faster. Saying this is the point of the question.
+</details>

@@ -1,0 +1,87 @@
+---
+title: Morris traversal
+description: In-order and pre-order traversal in O(1) extra space by temporarily threading the tree, with the proof that it still runs in O(n).
+sidebar:
+  order: 4
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** traverse a binary tree with no stack and no recursion, explain why the running time is still linear, and say when it is (and is not) a good idea.
+
+## Concept
+
+Every DFS so far used O(h) memory to remember the way back up. Morris traversal (J. H. Morris, 1979) needs O(1). The idea: from Module 1, a binary tree with *n* nodes has **n + 1 null child pointers**. Morris temporarily borrows some of them as "return addresses".
+
+When we arrive at a node `cur` that has a left subtree, the node we must return to `cur` from is its **in-order predecessor**: the rightmost node of the left subtree. That node's `right` pointer is always null. So:
+
+1. **First arrival at `cur`:** find the predecessor `pred`. Set `pred.right = cur` (lay a **thread**), and go left.
+2. Later, in-order traversal of the left subtree ends at `pred`, and following `pred.right` brings us back to `cur`.
+3. **Second arrival at `cur`:** we find the predecessor again, see that its right pointer already points to `cur`, so the left subtree is done. Remove the thread (`pred.right = null`), visit `cur`, and go right.
+
+A node with no left child is simply visited and we move right (possibly along a thread).
+
+```
+first arrival at 4:          after left subtree:        thread removed:
+        4                           4                          4
+       / \                         / \                        / \
+      2   6         ...           2   6          →           2   6
+     / \                         / \                        / \
+    1   3 ─┐                    1   3 ─┐                   1   3
+           └→ 4 (thread)               └→ back to 4
+```
+
+## Code
+
+<JavaSource file="dsa/trees/traversals/Morris.java" region="inorder" />
+
+Pre-order is the same walk. The only change is to visit `cur` on its **first** arrival (before going left) instead of its second:
+
+<JavaSource file="dsa/trees/traversals/Morris.java" region="preorder" />
+
+Post-order is possible too (visit the left subtree's right spine in reverse when removing each thread) but it is fiddly and rarely asked.
+
+## Complexity
+
+| | Time | Extra space |
+| --- | --- | --- |
+| Morris in-order / pre-order | O(n) | **O(1)** |
+
+<details>
+<summary>Proof sketch: why the predecessor searches add up to O(n), not O(n log n) or O(n²)</summary>
+
+The worrying part is the inner loop that walks to the predecessor. For a node `cur` with a left child, that loop walks down the **right spine of cur's left subtree**: left child, then right, right, right...
+
+Two facts:
+
+1. Each such search for `cur` happens exactly **twice**: once to lay the thread and once to remove it.
+2. The right spines of the left subtrees of different nodes are **disjoint**. A tree edge `x → x.right` lies on the spine searched for exactly one `cur`: the nearest ancestor of *x* reached by going up through right edges and then one left edge.
+
+So every edge is walked by predecessor searches at most twice, and there are n − 1 edges. Moving `cur` itself follows each real edge once and each thread once. Total work: O(n). In practice Morris is about 2 to 3 times slower than a stack-based traversal because of the extra pointer chasing and writes.
+</details>
+
+<Aside type="caution" title="It mutates the tree">
+While Morris runs, the tree is temporarily not a tree: threads create cycles. Never use it if another thread may read the tree concurrently, if the nodes are immutable or shared, or if the traversal might stop early (for example a `break` after finding k items), unless you finish the walk to remove the remaining threads. The tests for this page check that the tree is restored exactly.
+</Aside>
+
+## In the real world
+
+Morris traversal is mostly an interview and textbook favourite. Its ideas show up in practice in a few places:
+
+- **Threaded binary trees** keep the threads permanently, with a flag bit per pointer, so in-order iteration needs neither a stack nor parent pointers. Some older database and compiler symbol tables used them.
+- **Pointer reversal** in garbage collectors (the Deutsch–Schorr–Waite algorithm) uses the same trick, temporarily reversing pointers to mark a deep object graph without a stack, because the collector runs exactly when memory is short.
+- **Embedded systems** with tiny fixed stacks use these techniques when recursion depth cannot be bounded.
+
+## Practice
+
+- [94. Binary Tree Inorder Traversal](https://leetcode.com/problems/binary-tree-inorder-traversal/): solve it with Morris.
+- [99. Recover Binary Search Tree](https://leetcode.com/problems/recover-binary-search-tree/): the follow-up asks for O(1) space. Morris in-order, tracking the previous node, finds the two swapped nodes.
+- [538. Convert BST to Greater Tree](https://leetcode.com/problems/convert-bst-to-greater-tree/): a reverse in-order (right, node, left). Write the mirrored Morris.
+- [114. Flatten Binary Tree to Linked List](https://leetcode.com/problems/flatten-binary-tree-to-linked-list/): a close relative of Morris pre-order that keeps its "threads".
+
+## Interview angle
+
+- *"Can you do it in O(1) space?"* When an interviewer asks this about a tree traversal, they almost always mean Morris. Mention that "O(1) space" excludes the output list.
+- *"What is the catch?"* It writes to the tree, so it is unsafe with concurrent readers and must not be stopped part way. It is also slower in practice. A principal-level answer names the trade-off and says when the O(h) stack is the better engineering choice (almost always).
+- *"Why is it O(n)?"* Give the edge-counting argument above: every edge is walked a constant number of times.
