@@ -1,0 +1,95 @@
+---
+title: "Pattern: two trees and construction"
+description: Lockstep recursion over two trees, mirror and flip equivalence, subtree matching in linear time with canonical IDs, and building trees from traversals.
+sidebar:
+  order: 7
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** write lockstep recursions whose base cases carry the logic, check subtree containment and find duplicate subtrees in linear time, and pick the right reconstruction or serialisation method for a given pair of traversals.
+
+## Recognise it
+
+- **Two trees** are given, or two parts of one tree must be compared (mirror symmetry).
+- The question asks whether a tree **contains**, **equals** or **duplicates** another.
+- A tree must be **built** from sequences or **serialised** to a string.
+
+## Template: lockstep recursion
+
+```java
+boolean f(TreeNode a, TreeNode b) {
+    if (a == null || b == null) return a == b;  // both null: true; exactly one null: false
+    return a.val == b.val && f(a.<child>, b.<child>) && f(a.<child>, b.<child>);
+}
+```
+
+The single line `return a == b` handles three cases at once. Which children are paired is the whole difference between problems: same tree pairs left with left; mirror pairs left with right; flip equivalence tries both.
+
+<JavaSource file="dsa/trees/patterns/TwoTrees.java" region="same" />
+
+Merging two trees is the same walk, building a new node where both exist:
+
+<JavaSource file="dsa/trees/patterns/TwoTrees.java" region="merge" />
+
+## Subtrees and duplicates in linear time
+
+Checking whether t is a subtree of s by calling `isSameTree` at every node of s costs O(|s| · |t|). The linear method gives every distinct subtree a **canonical integer ID**: the ID of a node is determined by (value, ID of left, ID of right), looked up in a hash map. Identical subtrees get identical IDs, and comparing two subtrees becomes comparing two integers. This is [Merkle hashing](../../07-specialised/06-merkle-trees/) with exact IDs instead of cryptographic hashes, so collisions are impossible.
+
+<JavaSource file="dsa/trees/patterns/TwoTrees.java" region="subtree" />
+
+Serialising each subtree to a string (as many solutions do) also works, but strings for big subtrees are long: total O(n²) in the worst case. The integer IDs keep it O(n).
+
+<JavaSource file="dsa/trees/patterns/TwoTrees.java" region="leafSimilar" />
+
+The tests check `isSubtree` against the naive method, `findDuplicateSubtrees` against grouping by serialisation, `flipEquiv` against randomly flipped copies, and `isSymmetric` against trees built from a subtree and its mirror.
+
+## Construction from traversals
+
+Which traversal pairs determine a binary tree?
+
+| Given | Determines the tree? | Method |
+| --- | --- | --- |
+| Pre-order + in-order (distinct values) | Yes | Root is pre[0]; split in-order at it ([105](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-inorder-traversal/)) |
+| Post-order + in-order | Yes | Root is post[last] ([106](https://leetcode.com/problems/construct-binary-tree-from-inorder-and-postorder-traversal/)) |
+| Pre-order + post-order | Only for full binary trees | pre[1] is the left child's root ([889](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-postorder-traversal/)) |
+| Pre-order of a BST | Yes | Upper bounds ([1008](../06-bst-patterns/)) |
+| Pre-order with null markers | Yes | One recursive read ([297](https://leetcode.com/problems/serialize-and-deserialize-binary-tree/)) |
+| Level order with null markers | Yes | Queue (LeetCode's format) |
+
+All of these are implemented and tested in [Module 2: Serialisation and reconstruction](../../02-traversals/05-serialisation/), with an index map for in-order positions to get O(n) instead of O(n²).
+
+## Complexity
+
+| Problem | Time | Space |
+| --- | --- | --- |
+| Same, symmetric, merge | O(min(n, m)) or O(n + m) | O(h) |
+| Flip equivalence | O(n) with distinct values; up to O(n²) worst case otherwise | O(h) |
+| Subtree, duplicates with IDs | O(n + m) expected | O(n + m) |
+| Reconstruction with index map | O(n) | O(n) |
+
+## Practice
+
+| Problem | Pairing |
+| --- | --- |
+| [100. Same Tree](https://leetcode.com/problems/same-tree/) | left–left, right–right |
+| [101. Symmetric Tree](https://leetcode.com/problems/symmetric-tree/) | left–right, right–left |
+| [226. Invert Binary Tree](https://leetcode.com/problems/invert-binary-tree/) | One tree, swap |
+| [617. Merge Two Binary Trees](https://leetcode.com/problems/merge-two-binary-trees/) | Build while walking |
+| [951. Flip Equivalent Binary Trees](https://leetcode.com/problems/flip-equivalent-binary-trees/) | Try both pairings |
+| [572. Subtree of Another Tree](https://leetcode.com/problems/subtree-of-another-tree/) | Canonical IDs |
+| [652. Find Duplicate Subtrees](https://leetcode.com/problems/find-duplicate-subtrees/) | Canonical IDs |
+| [872. Leaf-Similar Trees](https://leetcode.com/problems/leaf-similar-trees/) | Compare leaf sequences |
+| [105](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-inorder-traversal/), [106](https://leetcode.com/problems/construct-binary-tree-from-inorder-and-postorder-traversal/), [889](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-postorder-traversal/) | Reconstruction |
+| [297. Serialize and Deserialize Binary Tree](https://leetcode.com/problems/serialize-and-deserialize-binary-tree/) | Pre-order with nulls |
+
+<Aside type="note" title="Where it shows up">
+Canonical IDs for subtrees are **hash-consing**: compilers use it to share identical expression trees (common subexpression elimination), and React's reconciler, Git and build systems compare trees by identity of their parts to skip unchanged work.
+</Aside>
+
+## Interview angle
+
+- *Follow-up for 572: "s has 10⁷ nodes and many different t queries."* Precompute IDs for all subtrees of s once into a hash set; each query computes t's IDs (sharing the same map) and checks membership.
+- *"Why does 889 not determine the tree?"* With one child, pre-order and post-order cannot tell whether it is a left or right child: [1, 2] and [2, 1] fit both shapes.
+- *"Design a format to send a tree over the network."* Pre-order with null markers is compact and streamable; mention versioning, a length prefix, and that a BST needs no null markers.

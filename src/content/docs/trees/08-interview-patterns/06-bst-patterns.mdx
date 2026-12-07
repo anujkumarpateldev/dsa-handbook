@@ -1,0 +1,97 @@
+---
+title: "Pattern: use the BST order"
+description: In-order as a sorted sequence, bounds passed down, two iterators for two-sum, reverse in-order for running sums, and rebuilding from pre-order.
+sidebar:
+  order: 6
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** turn a BST question into a question about a sorted sequence, prune with bounds, walk a BST forwards and backwards with O(h) memory, repair a BST with two swapped keys, and serialise a BST without null markers.
+
+## Recognise it
+
+The input is a **BST**, or the question needs **sorted order**, **ranks**, **successors** or **ranges**. If a solution ignores the BST property, it is almost always not the intended one.
+
+Two views of a BST cover nearly every problem:
+
+1. **In-order is sorted.** Any question about a sorted array (k-th smallest, two-sum, closest value, find the inversion) has a BST version that walks in-order, recursively or with an explicit stack, in O(h) memory.
+2. **Every node defines bounds** for its subtrees. Passing (low, high) down prunes subtrees that cannot contain the answer, and validates the tree.
+
+[Module 3](../../03-bst/01-invariant-and-search/) covered search, insert, delete, successor, validation, k-th smallest, LCA, range sum and trim. This lesson adds the remaining common patterns.
+
+## Worked problems
+
+### Greater sum tree (538 and 1038)
+
+Each key becomes the sum of all keys ≥ it: a running sum over the keys in **decreasing** order, which is **reverse in-order** (right, node, left).
+
+<JavaSource file="dsa/trees/patterns/BstPatterns.java" region="greater" />
+
+### Recover a BST with two swapped keys (99)
+
+Swapping two keys in a sorted sequence creates one inversion (if they were adjacent) or two. The first inversion's **larger** element and the last inversion's **smaller** element are the swapped pair.
+
+<JavaSource file="dsa/trees/patterns/BstPatterns.java" region="recover" />
+
+The explicit stack uses O(h) space; the O(1) follow-up uses [Morris traversal](../../02-traversals/04-morris/) with the same inversion logic.
+
+### BST from pre-order in O(n) (1008)
+
+Inserting the keys one by one costs O(n²) on sorted input. Instead, pass an **upper bound** down: the next pre-order key belongs in the current subtree only if it is below the bound; otherwise it belongs to an ancestor's right subtree. Each key is consumed once.
+
+<JavaSource file="dsa/trees/patterns/BstPatterns.java" region="fromPreorder" />
+
+This also gives the compact serialisation of [449](https://leetcode.com/problems/serialize-and-deserialize-bst/): a BST is determined by its pre-order alone, so no null markers are needed.
+
+<JavaSource file="dsa/trees/patterns/BstPatterns.java" region="codec" />
+
+### Closest value (270)
+
+One root-to-leaf walk, keeping the best seen: O(h).
+
+<JavaSource file="dsa/trees/patterns/BstPatterns.java" region="closest" />
+
+### Two sum in a BST (653)
+
+On a sorted array, two-sum uses two pointers from both ends. On a BST, use **two iterators**: an ascending one (push left spines) and a descending one (push right spines). Memory is O(h), not O(n) as with copying to an array or a hash set.
+
+<JavaSource file="dsa/trees/patterns/BstPatterns.java" region="twoSum" />
+
+The tests run all of these on hundreds of random BSTs: round trips for 1008 and 449, brute force for 270, 653 and 538, and random swaps repaired by 99.
+
+## Complexity
+
+| Problem | Time | Space |
+| --- | --- | --- |
+| 538, 99, 653 | O(n) | O(h) |
+| 1008, 449 | O(n) | O(h) |
+| 270 | O(h) | O(1) |
+
+<Aside type="caution" title="Duplicates and boundaries">
+Ask whether duplicates are allowed and which side they go. Validation needs strict or non-strict bounds accordingly, and bounds of `Integer.MIN_VALUE` and `Integer.MAX_VALUE` break when those values are actual keys: use `long` or nullable bounds.
+</Aside>
+
+## Practice
+
+| Problem | View |
+| --- | --- |
+| [98. Validate BST](https://leetcode.com/problems/validate-binary-search-tree/) | Bounds |
+| [230. Kth Smallest Element](https://leetcode.com/problems/kth-smallest-element-in-a-bst/) | In-order, or subtree sizes |
+| [235. LCA of a BST](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-search-tree/) | First split point |
+| [450. Delete Node in a BST](https://leetcode.com/problems/delete-node-in-a-bst/) | Successor replacement |
+| [669. Trim a BST](https://leetcode.com/problems/trim-a-binary-search-tree/) | Bounds |
+| [538. Convert BST to Greater Tree](https://leetcode.com/problems/convert-bst-to-greater-tree/) | Reverse in-order |
+| [99. Recover Binary Search Tree](https://leetcode.com/problems/recover-binary-search-tree/) | In-order inversions |
+| [1008. BST from Preorder](https://leetcode.com/problems/construct-binary-search-tree-from-preorder-traversal/) | Upper bound |
+| [449. Serialize and Deserialize BST](https://leetcode.com/problems/serialize-and-deserialize-bst/) | Pre-order only |
+| [653. Two Sum IV](https://leetcode.com/problems/two-sum-iv-input-is-a-bst/) | Two iterators |
+| [173. BST Iterator](https://leetcode.com/problems/binary-search-tree-iterator/) | Explicit stack |
+| [270. Closest BST Value](https://leetcode.com/problems/closest-binary-search-tree-value/) | One walk |
+
+## Interview angle
+
+- *Follow-up for 230: "k-th smallest is asked often and the tree changes."* Store subtree sizes: an [order-statistic tree](../../03-bst/05-order-statistics/), O(h) per query and update.
+- *"Why would a database use a B+ tree instead of a BST?"* Fan-out and page reads: see [Module 6](../../06-disk-trees/01-memory-hierarchy/).
+- In Java, `TreeMap` and `TreeSet` give floor, ceiling, headMap and tailMap on a red-black tree: in an interview, using them is usually fine unless the question is to build the tree.

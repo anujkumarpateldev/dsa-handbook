@@ -1,0 +1,74 @@
+---
+title: How to solve a tree problem
+description: A repeatable method for tree interview questions, the signals that point to each pattern, and the recursion contract that keeps solutions correct.
+sidebar:
+  order: 1
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this module you can** recognise which of about ten patterns a tree problem belongs to within the first minute, write the solution from a known template, prove it correct and state its complexity, and handle the follow-ups that interviewers use to separate strong candidates.
+
+Modules 1 to 7 taught the structures. This module is about **solving problems under interview conditions**. Each lesson covers one pattern: how to recognise it, a template, several worked problems in Java with tests against brute force, and the usual follow-ups. The [problem index](../11-problem-index/) lists about 60 problems by pattern with a study plan, and [design questions](../10-design-questions/) covers system design questions where the choice of tree matters.
+
+## The method
+
+Use the same five steps every time. Saying them out loud also shows the interviewer how you think.
+
+1. **Clarify the input.** Binary or general tree? BST or not? Can values be negative or repeated? Can the tree be empty? How large can n be (recursion depth)? Is there a parent pointer?
+2. **Pick the direction of information flow.** This is the key decision, and the table below helps.
+3. **Write the recursion contract** in one sentence before any code: "`f(x)` returns … for the subtree rooted at x" or "`f(x, s)` is called with s = … from the root down to x". Most bugs are a function that does not do what its contract says.
+4. **Handle the base case and combine step**, then code.
+5. **Test on small trees**: empty, one node, a path (all left children), a perfect tree, and the example. State time and space, including recursion depth.
+
+## Which pattern?
+
+| The question asks about… | Pattern | Lesson |
+| --- | --- | --- |
+| Root-to-node or root-to-leaf paths; a condition depending on ancestors | Pass information **down** | [Top-down](../02-top-down/) |
+| A value of each subtree (height, sum, size, is-balanced); any path that may bend | Return information **up** | [Bottom-up](../03-bottom-up/) |
+| Choose nodes under a constraint between neighbours; optimise | **Tree DP**: return several values per node | [Tree DP](../04-tree-dp/) |
+| Levels, rows, widths, "nearest to the root", right side view | **BFS** with level sizes | [Level order](../05-level-order/) |
+| A BST: sorted order, k-th, range, successor, validation | Use **in-order** or **bounds** | [BST patterns](../06-bst-patterns/) |
+| Two trees, or comparing parts of one tree; building a tree from sequences | **Lockstep** recursion, serialisation | [Two trees](../07-two-trees/) |
+| Common ancestor, distance between two nodes, path between nodes | **LCA** | [LCA](../08-lca/) |
+| Distance in any direction, from a non-root node; every node as root | **Tree as graph**, rerooting | [Tree as graph](../09-tree-as-graph/) |
+| Top k, k-th largest, streaming median, merging sorted things | **Heap** | [Module 5](../../05-heaps/05-priority-queue-patterns/) |
+| Prefixes, words, XOR | **Trie** | [Module 7](../../07-specialised/01-tries/) |
+| Range sums or minimums with updates, counting smaller elements | **Segment or Fenwick tree** | [Module 7](../../07-specialised/02-segment-trees/) |
+| Connectivity as edges arrive | **Union-find** | [Module 7](../../07-specialised/07-union-find/) |
+
+## Top-down vs bottom-up in one picture
+
+Most binary tree problems are one of the first two patterns. Here is the same tree seen both ways.
+
+<TreeViz values="[5,4,8,11,null,13,4,7,2,null,null,null,1]" traversal="pre" caption="Pre-order visits a node before its children: the natural order for passing information down. Post-order visits it after: the natural order for collecting information up." />
+
+- **Top-down** (pre-order): "the sum from the root to here is s". Each node gets a parameter from its parent and passes an updated one to its children. Answers are found at the nodes (often the leaves) and collected in a list or a counter.
+- **Bottom-up** (post-order): "the height of my subtree is h". Each node asks its children first, then combines. The answer is the root's return value, or a global best updated at every node.
+
+<Aside type="tip" title="The one-sentence contract">
+Write it as a comment above the helper. For example: *"Returns the height in nodes of x's subtree, and updates best with the longest path that bends at x."* If you cannot write the sentence, you have not chosen a pattern yet.
+</Aside>
+
+## Recursion depth
+
+A recursive solution uses O(h) stack space, where h is the height. For a balanced tree that is O(log n); for a degenerate tree (a path), O(n). With n = 10⁵ nodes in a path, Java's default stack (about 512 KB to 1 MB) may overflow. Mention it, and know the fixes:
+
+- Iterative DFS with an explicit stack ([Module 2](../../02-traversals/02-iterative-dfs/)).
+- BFS order, then process nodes in reverse BFS order for bottom-up computations. The [tree DP](../04-tree-dp/) and [rerooting](../09-tree-as-graph/) code in this module does this.
+- Morris traversal for O(1) extra space ([Module 2](../../02-traversals/04-morris/)).
+
+## Complexity, stated properly
+
+Almost every solution in this module visits each node a constant number of times: **O(n) time**. Space is **O(h)** for recursion, plus whatever you store: O(w) for a BFS queue (w = maximum width, up to n/2), O(n) for hash maps. State the worst case and the balanced case: "O(n) time, O(h) space, which is O(log n) if balanced and O(n) for a skewed tree."
+
+## What interviewers look for
+
+At senior and principal levels, solving the problem is expected. What distinguishes candidates:
+
+- **Choosing deliberately**: naming the pattern and why the alternative is worse.
+- **Correctness arguments**: a sentence on why the recursion is right (the contract plus induction), not just a passing example.
+- **Edge cases first**: empty tree, single node, negative values, duplicates, integer overflow in sums.
+- **Follow-ups**: "what if the tree doesn't fit in memory?", "what if it's a BST?", "what if there are many queries?", "what if nodes have parent pointers?". Each lesson ends with these.
