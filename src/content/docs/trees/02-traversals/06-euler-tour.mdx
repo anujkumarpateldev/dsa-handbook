@@ -1,0 +1,78 @@
+---
+title: Euler tour and timestamps
+description: Entry and exit times from one DFS turn subtree questions into range questions, power O(1) ancestor checks, and are the idea behind the nested-set model in SQL.
+sidebar:
+  order: 6
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** answer "is u an ancestor of v?" in O(1) after O(n) preprocessing, turn any subtree into a contiguous range of an array, and recognise the same idea in database schema design.
+
+## Concept
+
+Run one DFS from the root with a counter. When you first **enter** a node, record `tin[v] = counter++`. When you **leave** it (all its descendants are done), record `tout[v]` as the last entry time used inside its subtree.
+
+```
+            0                 node : tin  tout
+          /   \                 0  :  0    6
+         1     2                1  :  1    4
+        / \     \               3  :  2    2
+       3   4     5              4  :  3    4
+           |                    6  :  4    4
+           6                    2  :  5    6
+                                5  :  6    6
+```
+
+Because DFS finishes a whole subtree before moving on, **the nodes of v's subtree are exactly the nodes whose entry time lies in `[tin[v], tout[v]]`**. Two consequences:
+
+1. **Ancestor test in O(1):** u is an ancestor of v exactly when `tin[u] ≤ tin[v]` and `tout[v] ≤ tout[u]`, meaning v's interval sits inside u's.
+2. **Subtrees become ranges:** list the nodes in entry-time order (the `order` array). Every subtree is now a contiguous slice of that array. "Sum of salaries under manager v" becomes "sum of `order[tin[v] .. tout[v]]`", which a prefix-sum array answers in O(1), or a Fenwick or segment tree (Module 7) answers in O(log n) even while salaries change.
+
+The intervals of any two nodes are either **nested** (one is an ancestor of the other) or **disjoint**. They never partly overlap. This is the parenthesis theorem: write `(` on entry and `)` on exit and you get a balanced bracket string.
+
+<Aside type="note" title="Variants of the name">
+"Euler tour" sometimes means the sequence that records a node every time the walk passes it (2n − 1 entries), which is used to reduce lowest common ancestor to a range-minimum query. The entry/exit timestamps here are the most common version in interviews and competitive programming.
+</Aside>
+
+## Code
+
+An iterative DFS, so it works on deep trees. `next[u]` remembers which child of u to explore next, which replaces the recursion's "where was I".
+
+<JavaSource file="dsa/trees/traversals/EulerTour.java" region="build" />
+
+<JavaSource file="dsa/trees/traversals/EulerTour.java" region="queries" />
+
+## Complexity
+
+| | Time | Space |
+| --- | --- | --- |
+| Build timestamps | O(n) | O(n) |
+| Is-ancestor, subtree size | O(1) | |
+| Subtree sum, static values (prefix sums over `order`) | O(1) after O(n) | O(n) |
+| Subtree sum with point updates (Fenwick tree over `order`) | O(log n) | O(n) |
+
+<details>
+<summary>Proof sketch: a subtree is exactly the interval [tin, tout]</summary>
+
+When the DFS enters v at time `tin[v]`, it explores all of v's descendants, assigning them consecutive entry times, before it returns from v. It cannot enter any node outside v's subtree in the meantime, because it only moves to children of nodes on the stack, and while v is on the stack every node above v on the stack is in v's subtree. So v's subtree gets exactly the times `tin[v], tin[v] + 1, ..., tout[v]`, and no other node gets a time in that range. ∎
+</details>
+
+## In the real world
+
+- **The nested-set model in SQL.** To store a hierarchy (categories, org charts, threaded comments) in a relational table, give each row `lft` and `rgt` columns. They are exactly `tin` and `tout` (counted slightly differently). "All descendants of X" becomes `WHERE lft BETWEEN X.lft AND X.rgt`, one indexed range scan with no recursive query. The trade-off: inserting a node renumbers everything to its right, so it suits read-heavy, rarely changing trees.
+- **XML databases** number nodes by pre-order and post-order rank so that XPath axes such as `descendant` and `ancestor` become range conditions that a B-tree index can answer.
+- **Org-chart and permission checks** ("is this user under that manager?", "does this folder inherit from that one?") use interval labels when the hierarchy is large and changes rarely.
+
+## Practice
+
+- [1519. Number of Nodes in the Sub-Tree With the Same Label](https://leetcode.com/problems/number-of-nodes-in-the-sub-tree-with-the-same-label/)
+- [2322. Minimum Score After Removals on a Tree](https://leetcode.com/problems/minimum-score-after-removals-on-a-tree/) (Hard): the ancestor test decides how two removed edges split the tree.
+- [2458. Height of Binary Tree After Subtree Removal Queries](https://leetcode.com/problems/height-of-binary-tree-after-subtree-removal-queries/) (Hard): removing a subtree removes a contiguous range of the `order` array, so precompute prefix and suffix maxima of depth.
+- [1483. Kth Ancestor of a Tree Node](https://leetcode.com/problems/kth-ancestor-of-a-tree-node/): compare timestamps with binary lifting.
+
+## Interview angle
+
+- *"Store a category tree in Postgres; queries for 'everything under X' must be fast."* Compare adjacency list plus a recursive CTE (simple writes, slower deep reads), the nested-set model (fast reads, expensive inserts), materialised paths such as `/1/4/9/` with a prefix index, and closure tables (a row per ancestor–descendant pair). Picking based on the read/write ratio is the principal-level answer.
+- *"Why can't intervals partly overlap?"* The parenthesis argument above. It is also why the intervals form a tree again (an "interval containment tree").

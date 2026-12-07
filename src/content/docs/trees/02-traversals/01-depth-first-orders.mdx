@@ -1,0 +1,87 @@
+---
+title: Depth-first orders
+description: Pre-order, in-order and post-order traversal, which one a problem needs, and the "pass down vs return up" way of thinking about tree recursion.
+sidebar:
+  order: 1
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** produce all three depth-first orders by hand and in code, and, more importantly, decide which order a new problem needs before you write a line.
+
+## Concept
+
+A **traversal** visits every node exactly once. Depth-first traversals go as deep as possible down one branch before backing up. At each node there are three things to do: visit the node itself, traverse the left subtree, traverse the right subtree. The three classic orders differ only in **when the node itself is visited**:
+
+| Order | Sequence | Mnemonic |
+| --- | --- | --- |
+| Pre-order | node, left, right | visit on the way **down** |
+| In-order | left, node, right | visit **between** the children |
+| Post-order | left, right, node | visit on the way **up** |
+
+Picture a walk that goes around the outside of the tree, starting at the root and keeping the edges on its left. It passes every node up to three times: on the left side (pre), underneath (in), and on the right side (post). Each order just records nodes on one of those three passes. Use the step-through below: pick an order and press ▶.
+
+<TreeViz values="[1,2,3,4,5,null,6,null,null,7]" traversal="pre" caption="Green: the node being visited. Grey: already visited. Dashed orange: waiting on the stack or queue." />
+
+For this tree:
+
+- Pre-order: 1, 2, 4, 5, 7, 3, 6
+- In-order: 4, 2, 7, 5, 1, 3, 6
+- Post-order: 4, 7, 5, 2, 6, 3, 1
+
+### Which order does the problem need?
+
+This is the real skill. Ask: **does a node need information from its parent, or from its children?**
+
+| Information flows | Use | Typical problems |
+| --- | --- | --- |
+| **Down**, from root to leaves | Pre-order. Pass values as parameters. | Depth of each node, root-to-leaf path sums, "good nodes" (1448), copying a tree, serialising |
+| **Up**, from leaves to root | Post-order. Return values from the recursion. | Height, subtree sums, diameter (543), balanced check (110), max path sum (124), deleting a tree |
+| **Sorted**, BST only | In-order. | Validate a BST (98), k-th smallest (230), BST to sorted list |
+| **Both** | Pass something down *and* return something up. | Lowest common ancestor (236), house robber III (337), "distribute coins" (979) |
+
+<Aside type="tip" title="The post-order template solves most medium tree problems">
+Write a helper that **returns** a summary of the subtree (its height, sum, best path, whether it is valid...) and lets the caller combine the two children's summaries. Keep a field or a one-element array for any global answer, such as a running maximum. Module 1's `isBalanced` and the diameter problem both have this shape.
+</Aside>
+
+## Code
+
+The recursive versions are direct translations of the definitions. Only the position of `out.add` changes:
+
+<JavaSource file="dsa/trees/traversals/DepthFirst.java" region="recursive" />
+
+## Complexity
+
+| | Time | Extra space |
+| --- | --- | --- |
+| Any recursive DFS | O(n) | O(h) call stack: O(log n) balanced, O(n) skewed |
+
+<details>
+<summary>Proof sketch: O(n) time</summary>
+
+Each call either receives `null` and returns at once, or receives a real node, does O(1) work, and makes two calls. Every real node is passed in exactly once (by its parent, or as the root). From Module 1 there are n + 1 null child pointers, so there are n + 1 calls with `null`. Total: 2n + 1 calls of O(1) work each, so O(n).
+
+The space bound: the active calls at any moment form one root-to-node path, so the stack holds at most h + 2 frames.
+</details>
+
+## In the real world
+
+- **Pre-order:** the Unix `tree` and `find` commands print a directory before its contents. JSON and XML writers emit an object's opening before its children. Cloning a tree is pre-order: create the node, then its children.
+- **In-order:** printing a BST or a `TreeMap` in sorted order. Printing an expression tree in normal (infix) notation.
+- **Post-order:** `du` needs the sizes of all subdirectories before the parent's total. `rm -r` must delete the contents before the directory. Compilers generate code for an expression's operands before the operator, which is why JVM bytecode for `a + b * c` reads like post-order: `load a, load b, load c, mul, add`. React runs a child's mount effects before its parent's.
+
+## Practice
+
+- [144. Binary Tree Preorder Traversal](https://leetcode.com/problems/binary-tree-preorder-traversal/)
+- [94. Binary Tree Inorder Traversal](https://leetcode.com/problems/binary-tree-inorder-traversal/)
+- [145. Binary Tree Postorder Traversal](https://leetcode.com/problems/binary-tree-postorder-traversal/)
+- [1448. Count Good Nodes in Binary Tree](https://leetcode.com/problems/count-good-nodes-in-binary-tree/): information flows down.
+- [543. Diameter of Binary Tree](https://leetcode.com/problems/diameter-of-binary-tree/): information flows up.
+
+## Interview angle
+
+- *"Which traversal would you use?"* Answer with the direction information flows, not by naming an order from memory. It shows you understand why.
+- *"Given only the in-order sequence, can you rebuild the tree?"* No. Many shapes share one in-order sequence (for a BST, every shape with those keys does). You need a second traversal; see [Serialisation and reconstruction](../05-serialisation/).
+- *"Is DFS on a tree the same as DFS on a graph?"* Almost. A tree has no cycles, so you never need a `visited` set. If the input is an undirected edge list, you do need to skip the parent, or you will walk straight back up.

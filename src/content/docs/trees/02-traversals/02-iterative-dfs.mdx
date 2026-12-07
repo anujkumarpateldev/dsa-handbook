@@ -1,0 +1,89 @@
+---
+title: Iterative DFS
+description: Pre-order, in-order and post-order with an explicit stack, a single template for all three, and when an interviewer expects you to avoid recursion.
+sidebar:
+  order: 2
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** write all three depth-first orders without recursion, explain why each works, and know when the iterative form is the right call in production.
+
+## Concept
+
+Recursion uses the JVM's call stack to remember "where to come back to". The iterative versions make that stack explicit with an `ArrayDeque`. Two reasons to do this:
+
+1. **Deep trees.** The call stack is small (typically 512 KB to 1 MB per thread). A degenerate tree with a few tens of thousands of nodes throws `StackOverflowError`. An `ArrayDeque` lives on the heap and is limited only by memory.
+2. **Control.** An explicit stack can be paused and resumed, which is how tree **iterators** work (LeetCode 173, Java's `TreeMap` iterator).
+
+### Pre-order: the easy one
+
+Pop a node, visit it, push its children. Push the **right child first** so the left one is on top and comes out first.
+
+### In-order: walk left, then turn right
+
+Push the whole left spine. Pop the top, visit it, then do the same thing for its right child. The stack always holds the nodes whose left subtree is in progress and that have not been visited yet.
+
+### Post-order: the tricky one
+
+A node may only be visited after **both** children. When we look at the node on top of the stack, we have to know whether we are coming back from its left or from its right subtree. Keep a `prev` pointer to the last visited node: if the top's right child is null or is `prev`, the right side is done and we can visit the top.
+
+Step through each order below and watch the stack. Notice that the stack never holds more than h + 1 nodes.
+
+<TreeViz values="[1,2,3,4,5,null,6,null,null,7]" traversal="post" />
+
+## Code
+
+<JavaSource file="dsa/trees/traversals/DepthFirst.java" region="preorderIterative" />
+
+<JavaSource file="dsa/trees/traversals/DepthFirst.java" region="inorderIterative" />
+
+<JavaSource file="dsa/trees/traversals/DepthFirst.java" region="postorderIterative" />
+
+### Two shortcuts worth knowing
+
+**Post-order by reversal.** Pre-order with the children swapped gives node, right, left. Reversed, that is left, right, node: post-order. Easy to remember, but it holds the whole output before reversing, so it cannot stream results.
+
+<JavaSource file="dsa/trees/traversals/DepthFirst.java" region="postorderReversed" />
+
+**One template for all three.** Push each node twice: once as "expand me" and once as "visit me". The order of the pushes decides the traversal. This is the version to reach for under time pressure, because the three orders differ by moving one line.
+
+<JavaSource file="dsa/trees/traversals/DepthFirst.java" region="unified" />
+
+## Complexity
+
+| Version | Time | Extra space |
+| --- | --- | --- |
+| Iterative pre, in, post | O(n) | O(h) stack |
+| Post-order by reversal | O(n) | O(n): stack can be small but the reversed output must be complete |
+| Unified template | O(n), about 2× the pushes | O(h) |
+
+<details>
+<summary>Proof sketch: the in-order stack holds at most h + 1 nodes</summary>
+
+Invariant: the stack holds nodes on a single root-to-node path (each one is an ancestor of the one above it), namely the ancestors whose left subtree we are inside. A path has at most h + 1 nodes. Each node is pushed once and popped once, so the total work is O(n).
+</details>
+
+<Aside type="caution" title="ArrayDeque, not Stack">
+`java.util.Stack` extends `Vector`, so every call is synchronised, and it iterates in the "wrong" order. Use `ArrayDeque` with `push`, `pop` and `peek`. Note that `ArrayDeque` rejects `null`, so check children before pushing.
+</Aside>
+
+## In the real world
+
+- **Iterators.** `TreeMap.entrySet().iterator()` walks a red-black tree in order, one step per `next()`. It uses parent pointers rather than a stack, which is another way to know where to go back to. LeetCode 173 asks you to build the stack-based version.
+- **Defensive parsing.** Parsers for JSON, XML and protocol buffers often enforce a maximum nesting depth, because recursive descent on hostile input such as `[[[[[[...` would otherwise crash the server.
+- **Java serialisation.** Default Java serialisation recurses through object references, so a very long linked structure can overflow the stack. `java.util.LinkedList` writes its elements in a loop in a custom `writeObject` for this reason.
+
+## Practice
+
+- [94](https://leetcode.com/problems/binary-tree-inorder-traversal/), [144](https://leetcode.com/problems/binary-tree-preorder-traversal/), [145](https://leetcode.com/problems/binary-tree-postorder-traversal/): solve each iteratively without looking.
+- [173. Binary Search Tree Iterator](https://leetcode.com/problems/binary-search-tree-iterator/): `next()` in O(1) amortised, O(h) memory.
+- [230. Kth Smallest Element in a BST](https://leetcode.com/problems/kth-smallest-element-in-a-bst/): stop the iterative in-order after k pops.
+
+## Interview angle
+
+- *"Your recursive solution is fine. Why would you ever not use it?"* Unbounded input depth in a server; the need for a pausable iterator; languages or runtimes without tail calls. Then say you would pick based on whether input depth is trusted.
+- *"What is the amortised cost of `next()` in the BST iterator?"* O(1): each node is pushed and popped once over n calls, even though a single call can push h nodes.
+- *"Can you make post-order iterative without a `prev` pointer?"* Yes: two stacks (the reversal trick), or the visit-flag template. Know the space cost of each.

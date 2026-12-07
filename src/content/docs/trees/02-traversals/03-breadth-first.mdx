@@ -1,0 +1,94 @@
+---
+title: Breadth-first (level-order)
+description: Level-order traversal with a queue, the level-size trick, and the family of problems it solves (zigzag, side views, widths, vertical order).
+sidebar:
+  order: 3
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** traverse a tree level by level, process one whole level at a time, and recognise the problems where BFS is simpler or faster than DFS.
+
+## Concept
+
+Breadth-first search (BFS) visits nodes in order of depth: the root, then all nodes at depth 1 from left to right, then depth 2, and so on. It replaces the DFS stack with a **queue** (first in, first out). Dequeue a node, visit it, enqueue its children. Because children join the back of the queue, every node at depth *d* comes out before any node at depth *d* + 1.
+
+<TreeViz values="[1,2,3,4,5,null,6,null,null,7]" traversal="level" caption="The queue (front on the left) holds at most two consecutive levels at any time." />
+
+### The level-size trick
+
+Many problems need to know where one level ends and the next begins. When the inner loop starts, the queue holds **exactly** the current level. So read `queue.size()` once, and dequeue exactly that many nodes. Everything they enqueue belongs to the next level.
+
+### When to prefer BFS over DFS
+
+- The answer is **per level**: level averages, zigzag order, right side view, largest value per row.
+- You need the **shallowest** something: minimum depth (111), nearest leaf, shortest path in an unweighted tree or graph. BFS can stop at the first match; DFS must explore everything.
+- The tree is **very deep but narrow**: the queue stays small while recursion would overflow.
+
+Prefer DFS when the tree is **wide and shallow** (BFS holds a whole level, up to about n/2 nodes), or when the answer combines subtree results (post-order).
+
+## Code
+
+<JavaSource file="dsa/trees/traversals/BreadthFirst.java" region="levels" />
+
+Once you have levels, several "medium" problems are a few lines:
+
+<JavaSource file="dsa/trees/traversals/BreadthFirst.java" region="zigzag" />
+
+<JavaSource file="dsa/trees/traversals/BreadthFirst.java" region="rightSideView" />
+
+### Width counts the gaps
+
+LeetCode 662 defines the width of a level as the distance between its leftmost and rightmost nodes, **including** missing nodes in between. Label each node with its index in the array layout from [Module 1](../../01-foundations/03-representations/) (children of *i* are 2i + 1 and 2i + 2). The width is then last index − first index + 1.
+
+The catch: indices double every level, so a deep tree overflows even a `long` after about 62 levels. Subtract the first index of each level before computing children, so indices restart near zero on every level.
+
+<JavaSource file="dsa/trees/traversals/BreadthFirst.java" region="maxWidth" />
+
+### Vertical order
+
+Give the root column 0, a left child column − 1 and a right child column + 1. BFS guarantees that within one column, higher nodes come first.
+
+<JavaSource file="dsa/trees/traversals/BreadthFirst.java" region="verticalOrder" />
+
+## Complexity
+
+| | Time | Extra space |
+| --- | --- | --- |
+| BFS / level order | O(n) | O(w), w = maximum width |
+| Vertical order with a `TreeMap` | O(n log c), c = number of columns | O(n) |
+
+<details>
+<summary>How big does the queue get?</summary>
+
+The queue holds at most the end of one level and the start of the next, so its size is at most about the largest width w. For a perfect tree the last level has (n + 1)/2 nodes, so BFS uses Θ(n) space where a recursive DFS uses only Θ(log n). For a chain the situation reverses: BFS needs O(1) and recursive DFS needs O(n).
+</details>
+
+<Aside type="tip" title="Use ArrayDeque for queues too">
+`ArrayDeque` is faster than `LinkedList` as a queue: it is one contiguous array, so it allocates nothing per element and is cache-friendly. Use `LinkedList` only when you need to store `null`.
+</Aside>
+
+## In the real world
+
+- **Garbage collection.** Cheney's copying collector (1970) copies live objects breadth-first and uses the destination space itself as the queue, so it needs no extra memory. Copying collectors for the young generation descend from this design.
+- **Web crawlers** expand pages breadth-first from seed URLs, which finds important, nearby pages first and spreads load across sites.
+- **Social networks.** "People you may know" and "2nd-degree connection" are BFS layers from you.
+- **UI frameworks.** React's reconciliation only compares nodes that sit at the same level of the old and new trees. Giving up on moves across levels is what makes its diff O(n) instead of O(n³).
+
+## Practice
+
+- [102. Binary Tree Level Order Traversal](https://leetcode.com/problems/binary-tree-level-order-traversal/)
+- [103. Binary Tree Zigzag Level Order Traversal](https://leetcode.com/problems/binary-tree-zigzag-level-order-traversal/)
+- [199. Binary Tree Right Side View](https://leetcode.com/problems/binary-tree-right-side-view/): also try it with DFS (visit right first, record the first node seen at each depth).
+- [111. Minimum Depth of Binary Tree](https://leetcode.com/problems/minimum-depth-of-binary-tree/): stop at the first leaf.
+- [662. Maximum Width of Binary Tree](https://leetcode.com/problems/maximum-width-of-binary-tree/)
+- [987. Vertical Order Traversal of a Binary Tree](https://leetcode.com/problems/vertical-order-traversal-of-a-binary-tree/): ties inside a column are sorted by value, so you need (column, row, value) and a sort.
+- [116. Populating Next Right Pointers in Each Node](https://leetcode.com/problems/populating-next-right-pointers-in-each-node/): then do it in O(1) space using the next pointers of the level above.
+
+## Interview angle
+
+- *"BFS or DFS here?"* Compare the shape of the expected input (deep vs wide) and whether you can stop early. Interviewers want the trade-off, not a favourite.
+- *"Right side view with DFS?"* Traverse node, right, left and keep the first value seen at each depth. Same O(n) time, but O(h) space instead of O(w).
+- *"Why did your width solution overflow?"* Heap indices grow as 2<sup>depth</sup>. Re-basing per level is the standard fix; mention it before the interviewer finds it.

@@ -1,0 +1,114 @@
+---
+title: Serialisation and reconstruction
+description: Turning a tree into a string and back, rebuilding a tree from two traversals, and why pre-order plus post-order is not enough.
+sidebar:
+  order: 5
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** serialise and deserialise any binary tree, rebuild a tree from its traversals, and prove which pairs of traversals determine a tree uniquely.
+
+## Concept
+
+### One traversal is not enough...
+
+The in-order sequence `1, 2` comes from two different trees: 2 with left child 1, and 1 with right child 2. In general **a single traversal of node values does not determine the shape**. Something must record where the subtrees end.
+
+### ...unless you record the nulls
+
+Write pre-order, but also write a marker such as `#` for every null child:
+
+```
+      1
+     / \
+    2   3          →   1,2,#,#,3,4,#,#,5,#,#
+       / \
+      4   5
+```
+
+This is **self-delimiting**: the reader knows that after a node come exactly two subtrees, and each subtree ends at a `#` that closes it. A tree with *n* nodes produces exactly 2n + 1 tokens (n values and n + 1 nulls, from Module 1). LeetCode's level-order format, used by the diagrams on this site, is the BFS version of the same idea.
+
+### Rebuilding from two traversals (distinct values)
+
+**Pre-order + in-order is enough.** The first element of pre-order is the root. Find it in the in-order list: everything left of it is the left subtree, everything right of it is the right subtree. Now you know the size of the left subtree, so you can split the rest of the pre-order list the same way, and recurse.
+
+```
+pre: [3] 9 | 20 15 7          root = 3
+in :  9 [3] | 15 20 7          left = {9}, right = {15, 20, 7}
+```
+
+**Post-order + in-order is enough** for the same reason: the root is the *last* element of post-order.
+
+**Pre-order + post-order is not enough.** If a node has exactly one child, both orders list the parent and then (or before) the child, and nothing says whether the child is on the left or the right. Pre-order `1, 2` and post-order `2, 1` fit both one-node-with-left-child and one-node-with-right-child. The pair is unique only when every node has 0 or 2 children: a **full** tree.
+
+<TreeViz values="[3,9,20,null,null,15,7]" traversal="pre" caption="Step through pre-order, then switch to in-order, and find the root's position in each." />
+
+## Code
+
+<JavaSource file="dsa/trees/traversals/Codec.java" region="serialize" />
+
+<JavaSource file="dsa/trees/traversals/Codec.java" region="deserialize" />
+
+<Aside type="note" title="Why the serialiser is iterative">
+Serialisation is exactly where deep input appears in production (deeply nested comments, linked structures). The serialiser uses an explicit stack. The deserialiser here is recursive for clarity; the iterative version keeps a stack of nodes waiting for a child.
+</Aside>
+
+Rebuilding from pre-order and in-order, with a hash map so each root lookup is O(1):
+
+<JavaSource file="dsa/trees/traversals/Reconstruct.java" region="preIn" />
+
+From post-order and in-order: the same thing, read from the right, building the right subtree first.
+
+<JavaSource file="dsa/trees/traversals/Reconstruct.java" region="postIn" />
+
+From pre-order and post-order (correct for full trees; picks "left" when ambiguous):
+
+<JavaSource file="dsa/trees/traversals/Reconstruct.java" region="prePost" />
+
+## Complexity
+
+| | Time | Space |
+| --- | --- | --- |
+| Serialise / deserialise | O(n) | O(n) output, O(h) stack |
+| Pre + in, post + in (with hash map) | O(n) | O(n) map, O(h) recursion |
+| Pre + in, searching the in-order array each time | O(n·h): O(n²) worst case | O(h) |
+
+<details>
+<summary>Proof sketch: pre-order + in-order determines the tree uniquely</summary>
+
+By induction on *n*. With 0 nodes both lists are empty and the tree is empty. Otherwise the root must be `pre[0]`, because pre-order visits the root first. Values are distinct, so the root appears at exactly one position *m* in the in-order list. In-order lists the whole left subtree before the root and the whole right subtree after it, so the left subtree has exactly *m* nodes, with in-order `in[0..m−1]`. Pre-order lists the root, then the whole left subtree, then the right, so the left subtree's pre-order is `pre[1..m]`. Both subtrees are smaller, so by induction each is uniquely determined. ∎
+
+With duplicate values the argument breaks at "exactly one position", and so does uniqueness: pre-order `1, 1` and in-order `1, 1` fit two different trees.
+</details>
+
+## In the real world
+
+- **Wire formats.** JSON, XML, and Protocol Buffers' nested messages are all pre-order serialisations of trees. JSON's `{` and `}` (and protobuf's length prefixes) play the role of the null markers: they say where a subtree ends.
+- **Compilers** write serialised syntax trees to disk so they can skip re-parsing: Clang's precompiled headers are a serialised AST.
+- **Databases and file systems** that store trees (directory structures, B-tree pages) serialise one node per block and store child block numbers instead of pointers.
+- **Git** writes each directory as a "tree" object listing its children's hashes. Because a node's ID is the hash of its serialisation, any change ripples up to the root: a Merkle tree (Module 7).
+
+## Practice
+
+- [297. Serialize and Deserialize Binary Tree](https://leetcode.com/problems/serialize-and-deserialize-binary-tree/) (Hard)
+- [449. Serialize and Deserialize BST](https://leetcode.com/problems/serialize-and-deserialize-bst/): for a BST, plain pre-order with no null markers is enough. Why?
+- [105. Construct Binary Tree from Preorder and Inorder Traversal](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-inorder-traversal/)
+- [106. Construct Binary Tree from Inorder and Postorder Traversal](https://leetcode.com/problems/construct-binary-tree-from-inorder-and-postorder-traversal/)
+- [889. Construct Binary Tree from Preorder and Postorder Traversal](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-postorder-traversal/)
+- [1008. Construct Binary Search Tree from Preorder Traversal](https://leetcode.com/problems/construct-binary-search-tree-from-preorder-traversal/): O(n) with upper bounds.
+- [652. Find Duplicate Subtrees](https://leetcode.com/problems/find-duplicate-subtrees/): serialise every subtree (post-order) and count.
+
+<details>
+<summary>Hint for 449</summary>
+
+In a BST the in-order sequence is just the sorted keys, so you can always recover it from the pre-order by sorting. Pre-order + in-order is unique, so pre-order alone determines a BST. In practice, rebuild in O(n) by passing down an upper bound instead of sorting.
+</details>
+
+## Interview angle
+
+- *"Design the format."* Compare pre-order with markers (compact, streamable, recursive reader) against level-order (human-readable, matches LeetCode, but stores many trailing nulls for skewed trees). Mention binary encodings and length-prefixing for large values.
+- *"How do you version the format?"* A principal-level question. Add a header with a version number, and make readers reject or upgrade unknown versions. Protobuf-style tagged fields let old readers skip new data.
+- *"Is pre-order + post-order enough?"* Only for full trees, and show the two-node counter-example.
