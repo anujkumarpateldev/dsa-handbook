@@ -1,0 +1,100 @@
+---
+title: Interval trees
+description: Augmented BSTs that store intervals and find overlaps in O(log n), plus the sorted-map techniques that solve most interval interview problems.
+sidebar:
+  order: 4
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** build an interval tree by augmenting a balanced BST, find one or all intervals overlapping a query with provable pruning, and choose between an interval tree, a sorted map and a sweep line for interval problems.
+
+## Concept
+
+Calendars, genome annotations, IP address ranges, reservations and time-to-live windows are all **intervals**. The central question is: *which stored intervals overlap this one?* Two closed intervals [a, b] and [c, d] overlap exactly when
+
+> a ≤ d and c ≤ b.
+
+Checking every interval costs O(n) per query. An **interval tree** answers in O(log n) for "any overlap" and O(k log n) for "all k overlaps".
+
+### Augmenting a BST
+
+The CLRS construction (section 14.3) is a direct use of the augmentation idea from [order-statistic trees](../../03-bst/05-order-statistics/):
+
+1. Store intervals in a **balanced BST ordered by their start**, lo.
+2. In each node, also store **max**: the largest end, hi, anywhere in its subtree.
+3. Keep max correct after every insert, delete and rotation; it depends only on the node and its two children, so each fix is O(1).
+
+The max field gives two pruning rules for a query [qlo, qhi]:
+
+- If a subtree's **max < qlo**, every interval in it ends before the query starts: skip the subtree.
+- If a node's **lo > qhi**, it and everything in its right subtree start after the query ends: skip the right subtree.
+
+### Finding any overlap in one path
+
+To find just one overlap, walk down from the root. If the current node overlaps, done. Otherwise, go **left** if the left subtree's max ≥ qlo, else go right. It never needs to backtrack:
+
+- If we go right, the left subtree's max < qlo, so nothing on the left can overlap.
+- If we go left and find nothing there, nothing on the right overlaps either. The left subtree contains some interval [lo′, hi′] with hi′ ≥ qlo; no overlap means lo′ > qhi. Every interval on the right starts at or after lo′, so after qhi too.
+
+## Code
+
+This version uses a [treap](../../04-balanced/04-treaps/) with split and merge for balance; `pull` recomputes max whenever a node's children change.
+
+<JavaSource file="dsa/trees/specialised/IntervalTree.java" region="node" />
+
+<JavaSource file="dsa/trees/specialised/IntervalTree.java" region="any" />
+
+To report every overlap, visit nodes in order but apply both pruning rules:
+
+<JavaSource file="dsa/trees/specialised/IntervalTree.java" region="all" />
+
+The tests compare both queries against a brute-force scan over random inserts, deletes and queries, check the max field and BST order after each run, and confirm the pruning: a short query over 100,000 disjoint intervals visits fewer than 200 nodes for all overlaps and fewer than 100 for one.
+
+### Often, a sorted map is enough
+
+If stored intervals **never overlap each other** (bookings, allocated address ranges, merged ranges), you don't need an interval tree. Keep a sorted map from start to end; a new interval can only clash with its **floor** and **ceiling** neighbours. This is [729. My Calendar I](https://leetcode.com/problems/my-calendar-i/):
+
+<JavaSource file="dsa/trees/specialised/MyCalendar.java" region="calendar" />
+
+## Complexity
+
+| Operation | Interval tree | Sorted map (disjoint intervals) | Unsorted list |
+| --- | --- | --- | --- |
+| Insert, delete | O(log n) | O(log n) | O(1), O(n) |
+| Any overlap | O(log n) | O(log n) | O(n) |
+| All k overlaps | O(min(n, k log n)) | O(log n + k) | O(n) |
+
+<details>
+<summary>Where the O(k log n) bound comes from</summary>
+
+The one-path argument above shows that whenever a subtree is entered, the left-first search either finds an overlap in it or proves, along a single root-to-leaf path, that there is none. Reporting all overlaps repeats that search, and each reported interval pays for the O(log n) path that led to it, plus one final unsuccessful path: O((k + 1) log n) in a balanced tree (CLRS exercise 14.3-4). Structures built only for this query do better: a **centered interval tree** or a **priority search tree** reports k overlaps in O(log n + k).
+</details>
+
+<Aside type="tip" title="Three tools for interval problems">
+1. **Sort by start, then sweep** for one-shot questions: merge intervals, count rooms needed (with a min-heap of end times, as in [Module 5](../../05-heaps/05-priority-queue-patterns/)), find gaps.
+2. **Sorted map of disjoint intervals** for online booking and range merging (729, 715, 352).
+3. **Interval tree** when stored intervals may overlap each other and you need online overlap queries.
+</Aside>
+
+## In the real world
+
+- **Genomics:** tools such as bedtools and htslib's tabix index find which genes or reads overlap a region of a chromosome, using interval trees, nested containment lists and binned indexes.
+- **Linux kernel:** the virtual memory system tracks which address-space mappings cover a range of a shared file with an interval tree built on its red-black trees (`interval_tree.h`).
+- **Calendars and scheduling:** finding conflicting meetings, rooms in use and free slots.
+- **Databases:** PostgreSQL's range types (`tstzrange`) with GiST indexes answer the overlap operator `&&`, and many "valid time" or temporal tables are queried this way.
+
+## Practice
+
+- [56. Merge Intervals](https://leetcode.com/problems/merge-intervals/) (sort and sweep)
+- [729. My Calendar I](https://leetcode.com/problems/my-calendar-i/) and [731. My Calendar II](https://leetcode.com/problems/my-calendar-ii/)
+- [352. Data Stream as Disjoint Intervals](https://leetcode.com/problems/data-stream-as-disjoint-intervals/)
+- [715. Range Module](https://leetcode.com/problems/range-module/)
+- [1851. Minimum Interval to Include Each Query](https://leetcode.com/problems/minimum-interval-to-include-each-query/): offline queries with a heap.
+
+## Interview angle
+
+- Write the overlap condition correctly first time: **a ≤ d and c ≤ b** for closed intervals, strict for half-open ones. Most interval bugs are off-by-one in this line.
+- Explain *why* the "go left if left.max ≥ qlo" walk is safe; interviewers like the argument more than the code.
+- In system design (*"design a meeting-room booking service"*), a per-room sorted map in memory or a database exclusion constraint on a range column (PostgreSQL `EXCLUDE USING gist`) prevents double booking.

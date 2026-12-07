@@ -14,7 +14,8 @@ A learner-built handbook of data structures and algorithms, aimed at senior and 
 | Trees, Module 4: Balanced trees | Written |
 | Trees, Module 5: Heaps and priority queues | Written |
 | Trees, Module 6: Disk-based trees | Written |
-| Trees, Modules 7 to 8 | Outlined |
+| Trees, Module 7: Specialised trees | Written |
+| Trees, Module 8 | Outlined |
 | Graphs, DP, and more | Planned |
 
 ## Project layout

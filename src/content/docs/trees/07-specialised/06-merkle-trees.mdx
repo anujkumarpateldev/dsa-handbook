@@ -1,0 +1,91 @@
+---
+title: Merkle trees
+description: Hash trees that prove a block belongs to a data set with log n hashes and find differences between replicas by comparing only the subtrees that differ.
+sidebar:
+  order: 6
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** build a Merkle tree, produce and verify an inclusion proof, use two trees to find which blocks differ between replicas, and explain where Git, Bitcoin, Certificate Transparency and Cassandra use them.
+
+## Concept
+
+A **Merkle tree** (Merkle, 1979) is a binary tree of cryptographic hashes:
+
+- Each **leaf** holds the hash of one data block.
+- Each **inner node** holds the hash of its two children's hashes concatenated.
+- The **root hash** is a short fingerprint (32 bytes for SHA-256) of all the data.
+
+Because the hash function is collision resistant, changing any block changes its leaf hash, its parent's hash, and so on up to the root. Two things follow, and each powers real systems.
+
+### 1. Inclusion proofs: log n hashes
+
+Suppose a client knows only the root, from a trusted source, and a server sends one block. To prove the block is part of the data, the server sends the **sibling hash at each level** on the path from that leaf to the root. The client hashes its way up: leaf hash, combine with the first sibling, combine with the next, and so on, then compares the result with the root. A forged block would need a hash collision to pass.
+
+For a million blocks, the proof is **20 hashes**, 640 bytes, instead of the whole data set.
+
+### 2. Anti-entropy: find differences by descending
+
+Two replicas hold what should be the same data. Compare their roots: if equal, done, with one comparison. If not, compare the two children, and **descend only into subtrees whose hashes differ**. Finding d differing blocks among n costs O(d log n) hash comparisons, and only those hashes cross the network.
+
+### Getting the details right
+
+- **Domain separation.** If inner nodes hashed just left‖right, an attacker could present an inner node's two child hashes as if they were a 64-byte leaf block (a second-preimage attack). Certificate Transparency (RFC 6962 and its successor RFC 9162) prefixes leaf hashes with byte 0x00 and inner hashes with 0x01. The tests check that the attack fails.
+- **Odd numbers of leaves.** Bitcoin duplicates the last hash on a level with odd length, which led to a real vulnerability (CVE-2012-2459): two different lists of transactions could share a root. RFC 9162 instead splits n leaves into a left subtree of the **largest power of two smaller than n** and a right subtree of the rest, so no node is ever duplicated.
+
+## Code
+
+<JavaSource file="dsa/trees/specialised/MerkleTree.java" region="hash" />
+
+<JavaSource file="dsa/trees/specialised/MerkleTree.java" region="build" />
+
+<JavaSource file="dsa/trees/specialised/MerkleTree.java" region="proof" />
+
+<JavaSource file="dsa/trees/specialised/MerkleTree.java" region="diff" />
+
+The tests build trees of 1 to 70 blocks, check that every proof verifies and that forged data fails, that changing any block changes the root, that `diff` finds exactly the changed blocks, and that a single difference among 16,384 blocks needs at most 29 comparisons.
+
+## Complexity
+
+From the handbook's experiment, 1,048,576 blocks:
+
+| Task | Cost |
+| --- | --- |
+| Build | n leaf hashes + n − 1 inner hashes: O(n) |
+| Inclusion proof size | 20 hashes (⌈log₂ n⌉) |
+| Verify a proof | 20 hash computations |
+| Find 2 changed blocks between two replicas | 79 hash comparisons |
+| Update one block | Rehash one leaf-to-root path: O(log n) |
+
+<details>
+<summary>Why a diff costs O(d log n)</summary>
+
+The diff descends into a node only if its hashes differ, which (barring collisions) means the node's range contains at least one changed block. So every visited node with differing hashes is an ancestor of a changed leaf. Each changed leaf has at most ⌈log₂ n⌉ + 1 ancestors, so there are at most d (log₂ n + 1) such nodes; each also compares its two children, at most doubling the count. With d = 2 and n = 2<sup>20</sup> that bound is about 84; the experiment measured 79, because the two paths share the root.
+</details>
+
+<Aside type="note" title="Hash trees beyond binary">
+A Merkle **DAG** generalises the idea: any node may hash any number of children, and identical subtrees are stored once. Git and IPFS are Merkle DAGs. The **Merkle Patricia trie** in Ethereum combines a radix [trie](../01-tries/) with Merkle hashing, so that the root hash commits to the whole key-value state and proofs cover keys, not positions.
+</Aside>
+
+## In the real world
+
+- **Git:** each file's content is a blob named by its hash, each directory a tree object hashing its entries, each commit hashes its root tree and parents. Comparing two commits skips every directory whose hash is unchanged, which is why `git diff` and `git status` are fast on huge repositories.
+- **Bitcoin and other blockchains:** a block header stores the Merkle root of its transactions, so light clients can verify that a transaction is in a block with a short proof (SPV) without downloading the block.
+- **Certificate Transparency:** public, append-only logs of TLS certificates; browsers and monitors check inclusion proofs and **consistency proofs** that the log only grew.
+- **Dynamo, Cassandra and Riak:** replicas build Merkle trees over key ranges and exchange them during anti-entropy repair, streaming only the ranges that differ.
+- **ZFS and Btrfs:** checksums of blocks stored in parent pointers form a Merkle tree, so silent disk corruption is detected on read.
+- **Peer-to-peer distribution:** BitTorrent v2 and IPFS verify each downloaded piece against a Merkle root, so pieces can come from untrusted peers.
+
+## Practice
+
+- [652. Find Duplicate Subtrees](https://leetcode.com/problems/find-duplicate-subtrees/): Merkle-style hashing of tree shape and values.
+- [572. Subtree of Another Tree](https://leetcode.com/problems/subtree-of-another-tree/): solve in O(n + m) by hashing subtrees.
+- Add **consistency proofs** to `MerkleTree`: prove that a tree of size m is a prefix of a tree of size n (RFC 9162, section 2.1.4).
+
+## Interview angle
+
+- *"Two data centres hold 1 billion keys each; how do you find which keys differ without shipping everything?"* Merkle trees over key ranges (or hash ranges), compare top-down, stream only differing ranges. Discuss tree depth vs number of keys per leaf, rebuilding cost, and keeping trees incrementally updated.
+- *"How does Git know which files changed?"* Content-addressed blobs and trees: unchanged subtrees have identical hashes.
+- *"How can a light client trust a transaction without the whole block?"* An inclusion proof against the Merkle root in the header.

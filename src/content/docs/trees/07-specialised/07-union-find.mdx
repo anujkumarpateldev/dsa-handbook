@@ -1,0 +1,108 @@
+---
+title: Union-find
+description: Disjoint-set forests with union by rank and path compression, the inverse-Ackermann bound, and the connectivity problems they solve.
+sidebar:
+  order: 7
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** implement union-find with both heuristics, explain what each heuristic buys with measured numbers, state the inverse-Ackermann bound correctly, and spot connectivity problems where union-find beats BFS or DFS.
+
+## Concept
+
+**Union-find** (a **disjoint-set union**, DSU) maintains a partition of n items into groups, with two operations:
+
+- **find(x):** which group is x in? It returns a representative item, so x and y are in the same group exactly when find(x) = find(y).
+- **union(x, y):** merge x's and y's groups.
+
+It answers "are these connected?" while edges keep **arriving**, something a single BFS cannot do without starting over.
+
+### A forest of parent pointers
+
+Each group is a tree stored as a **parent array**: parent[x] is x's parent, and a root is its own parent and represents its group. find follows parents to the root; union finds both roots and points one at the other. That is correct, but trees can become long paths, making find O(n).
+
+Two small changes fix that:
+
+1. **Union by rank (or size).** Attach the root of the **shorter** tree under the root of the taller one. A tree's height then grows only when two trees of equal rank merge, so a tree of height h has at least 2<sup>h</sup> nodes, and every height is at most log₂ n.
+2. **Path compression.** During find, point the visited nodes closer to the root. Full compression makes every node on the path point directly at the root; **path halving**, used here, makes every node skip to its grandparent, in the same single loop.
+
+## Code
+
+Both heuristics can be switched off, so the experiment can measure what each buys:
+
+<JavaSource file="dsa/trees/specialised/UnionFind.java" region="uf" />
+
+The tests compare every union and query with a brute-force relabelling over thousands of random operations, for all four combinations of heuristics, and check that union by rank alone keeps the height at most log₂ n.
+
+### What the heuristics buy
+
+The handbook's experiment (`SpecialisedExperiment`) uses n = 1,048,576 items and two union orders: a **chain** (each union puts a new single node on top of the existing tree, the worst case for the naive version) and **rounds** (merging equal-sized groups pairwise, the worst case for union by rank). Then it runs random finds and counts parent links followed:
+
+| Heuristics | Chain: max depth | Chain: links per find | Rounds: max depth | Rounds: links per find |
+| --- | --- | --- | --- | --- |
+| Neither | 1,048,575 | 525,084 | 20 | 10.00 |
+| Union by rank | 1 | 1.00 | 20 | 10.00 |
+| Path halving | 1,048,575 | 2.41 | 19 | 1.32 |
+| Both | 1 | 1.00 | 19 | 1.32 |
+
+Union by rank removes the catastrophic case; path compression flattens the trees that rank alone cannot avoid. Together, finds cost about one link.
+
+## Complexity
+
+| Version | Cost of m operations on n items |
+| --- | --- |
+| Neither heuristic | O(m · n) worst case |
+| Union by rank only | O(m log n) |
+| Path compression only | O(m log n) amortised (more precisely, O(n + m log<sub>2 + m/n</sub> n)) |
+| **Both** | **O(m α(n))** amortised |
+
+α is the **inverse Ackermann function**. It grows so slowly that α(n) ≤ 4 for any n that fits in the universe, so in practice each operation is constant time. Tarjan (1975) proved the bound, and Tarjan and van Leeuwen (1984) showed it holds for path halving and splitting too. Fredman and Saks (1989) proved that **no** structure can do better in the cell-probe model, so α(n) is not a weakness of the analysis.
+
+<details>
+<summary>Why union by rank gives height at most log₂ n</summary>
+
+By induction on unions: a tree of rank r has at least 2<sup>r</sup> nodes. A single node has rank 0 and 1 = 2<sup>0</sup> node. Merging trees of different ranks keeps the larger rank, and the tree only gains nodes. Merging two trees of equal rank r gives rank r + 1 and at least 2<sup>r</sup> + 2<sup>r</sup> = 2<sup>r + 1</sup> nodes. Since there are only n nodes, every rank, and so every height (height ≤ rank without compression), is at most log₂ n.
+</details>
+
+<Aside type="caution" title="Union-find cannot split">
+There is no efficient "delete edge" or "split group". If edges are removed, process the operations **in reverse** (removals become additions), use an offline divide-and-conquer technique, or use dynamic connectivity structures (link-cut trees, Euler tour trees) that cost O(log n) or more.
+</Aside>
+
+## Patterns
+
+**Detect a cycle while adding edges.** If union(a, b) finds a and b already connected, edge (a, b) closes a cycle. This is the core of **Kruskal's minimum spanning tree** algorithm: sort edges by weight, add each one that does not close a cycle.
+
+<JavaSource file="dsa/trees/specialised/UnionFindPatterns.java" region="redundant" />
+
+**Group things that share an attribute.** Union items through the shared value, then bucket by root:
+
+<JavaSource file="dsa/trees/specialised/UnionFindPatterns.java" region="accounts" />
+
+**Connectivity under arriving data.** Count islands as land cells appear: each new cell adds an island, and each successful union with a neighbour removes one.
+
+<JavaSource file="dsa/trees/specialised/UnionFindPatterns.java" region="islands" />
+
+## In the real world
+
+- **Kruskal's MST** and clustering by single linkage (stop Kruskal at k groups).
+- **Image processing:** connected-component labelling of pixels, a classic two-pass algorithm with union-find.
+- **Compilers:** type inference by unification (Hindley–Milner) merges type variables with union-find; register allocators coalesce variables the same way.
+- **Networks and infrastructure:** tracking which hosts are connected as links come up, percolation simulations, and grouping duplicate records (entity resolution) by shared emails or phone numbers.
+
+## Practice
+
+- [684. Redundant Connection](https://leetcode.com/problems/redundant-connection/)
+- [721. Accounts Merge](https://leetcode.com/problems/accounts-merge/)
+- [547. Number of Provinces](https://leetcode.com/problems/number-of-provinces/)
+- [305. Number of Islands II](https://leetcode.com/problems/number-of-islands-ii/)
+- [1584. Min Cost to Connect All Points](https://leetcode.com/problems/min-cost-to-connect-all-points/) (Kruskal)
+- [990. Satisfiability of Equality Equations](https://leetcode.com/problems/satisfiability-of-equality-equations/)
+- [1202. Smallest String With Swaps](https://leetcode.com/problems/smallest-string-with-swaps/)
+
+## Interview angle
+
+- Write it from memory in under two minutes, with both heuristics; it is short enough that interviewers expect it.
+- Say why it beats repeated BFS: BFS answers connectivity once in O(V + E); union-find answers it **after every new edge** in near-constant time.
+- State the bound carefully: "amortised O(α(n)) per operation with both heuristics", not "O(1)" and not "O(log n)".

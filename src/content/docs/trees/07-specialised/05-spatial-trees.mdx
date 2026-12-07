@@ -1,0 +1,101 @@
+---
+title: Spatial trees
+description: k-d trees, quadtrees and R-trees for nearest-neighbour and range queries in maps, games and spatial databases.
+sidebar:
+  order: 5
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** build a k-d tree and a quadtree, answer nearest-neighbour and rectangle queries with pruning, and explain why databases use R-trees and why geohashes and S2 cells are popular in distributed systems.
+
+## Concept
+
+A BST orders keys on a line. Points on a map, objects in a game world or restaurants near a user live in **two or more dimensions**, and the questions change:
+
+- **Range query:** which points lie inside this rectangle (the visible map tile, the player's view)?
+- **Nearest neighbour:** which point is closest to this one (the nearest driver, the closest collision)?
+
+Sorting by x alone does not help with a query that is narrow in y. Spatial trees **partition space** so that whole regions can be skipped.
+
+### k-d trees: alternate the axis
+
+A **k-d tree** (Bentley, 1975) is a BST whose nodes are points and whose comparison **cycles through the coordinates**: the root splits the plane by a vertical line through its x, its children split their half-planes by horizontal lines through their y, and so on. Building it by choosing the **median** at each level gives height about log₂ n.
+
+- **Range query:** at a node splitting on x at c, visit the left subtree only if the rectangle reaches x < c, and the right only if it reaches x ≥ c.
+- **Nearest neighbour:** descend first into the side containing the query point, keeping the best distance d found so far. On the way back, visit the other side only if the **splitting line is closer than d**: otherwise no point beyond it can win.
+
+### Quadtrees: split space, not points
+
+A **point-region quadtree** splits a square into four equal quadrants whenever it holds more than a few points. Dense areas get deep, empty ones stay shallow, and a rectangle query skips every quadrant it does not intersect. Unlike a k-d tree, the split positions depend on space, not on the data, so insertion is simple and no rebalancing is needed; the cost is that clustered data can make the tree deep. In 3D, the same idea is an **octree**.
+
+### R-trees: boxes for databases
+
+Real spatial data is often not points but **shapes**: roads, buildings, country borders. An **R-tree** (Guttman, 1984) is a [B-tree](../../06-disk-trees/02-b-trees/)-like, height-balanced tree whose entries are **minimum bounding rectangles** (MBRs). Each inner entry's rectangle encloses all rectangles below it. A query descends into every child whose box intersects the query box. Boxes of siblings may overlap, so a query may follow several paths; good insert heuristics (R\*-tree) or bulk loading (sort-tile-recursive) keep overlap small. Because nodes are page-sized with high fan-out, R-trees suit disk-based databases.
+
+## Code
+
+The k-d tree is built balanced, splitting at the median with equal coordinates sent right:
+
+<JavaSource file="dsa/trees/specialised/KdTree.java" region="build" />
+
+<JavaSource file="dsa/trees/specialised/KdTree.java" region="nearest" />
+
+<JavaSource file="dsa/trees/specialised/KdTree.java" region="range" />
+
+A point-region quadtree with leaf capacity 4. The depth limit stops endless splitting when many points share one location:
+
+<JavaSource file="dsa/trees/specialised/QuadTree.java" region="quad" />
+
+The tests compare nearest-neighbour and range results with brute force on random and grid data (grids create many equal coordinates, the usual source of k-d tree bugs), and check pruning on 100,000 points.
+
+## Complexity
+
+Measured with the handbook's experiment (`SpecialisedExperiment`), uniform random points, 1,000 nearest-neighbour queries each:
+
+| Points | k-d tree height | Nodes visited per nearest query |
+| --- | --- | --- |
+| 1,000 | 9 | 15.7 |
+| 10,000 | 13 | 19.5 |
+| 100,000 | 16 | 23.0 |
+| 1,000,000 | 19 | 26.3 |
+
+Visits grow by a few per tenfold increase in points: logarithmic in practice.
+
+| Operation (2D) | k-d tree | Quadtree | R-tree |
+| --- | --- | --- | --- |
+| Build | O(n log n) | O(n · depth) | O(n log n) bulk load |
+| Insert | O(log n) average, unbalances over time | O(depth) | O(log n), with node splits |
+| Range query | O(√n + k) worst case | Depends on data distribution | Depends on overlap |
+| Nearest neighbour | O(log n) average for spread-out points | Similar | Similar, best-first search |
+| Best for | Static points in memory | Dynamic points, uneven density, games | Shapes on disk, databases |
+
+<details>
+<summary>Why a 2D range query can cost O(√n)</summary>
+
+Consider a thin vertical line as the query. At nodes that split on x it enters only one side, but at nodes that split on y it must enter both. Two levels down, the number of subtrees still being searched doubles while the number of points in each falls by a factor of four, so the work satisfies Q(n) = 2 Q(n/4) + O(1), which solves to O(√n). In k dimensions the bound is O(n<sup>1 − 1/k</sup> + k′) for k′ reported points.
+</details>
+
+<Aside type="caution" title="The curse of dimensionality">
+k-d trees work well up to about 10 to 20 dimensions. For embeddings with hundreds of dimensions, nearly every node's splitting plane is closer than the current best, so the search visits most of the tree. Vector databases use approximate methods instead: graph indexes (HNSW), inverted lists over clusters (IVF) and product quantisation.
+</Aside>
+
+## In the real world
+
+- **Spatial databases:** PostGIS indexes geometries with R-tree-like GiST indexes; SQLite has an R\*-tree module; Oracle Spatial and MySQL's InnoDB also use R-trees.
+- **Location services:** systems that match riders to drivers or show nearby places often avoid trees altogether and use **space-filling-curve cells** (geohash, Google's S2, Uber's H3 hexagons), which turn 2D proximity into 1D key ranges that fit in an ordinary B-tree or key-value store and shard easily.
+- **Games and graphics:** quadtrees and octrees for collision detection and level of detail; bounding volume hierarchies (BVHs, trees of boxes) for ray tracing on GPUs.
+- **Machine learning:** scikit-learn's `KDTree` and `BallTree` back exact nearest-neighbour searches in low dimensions.
+
+## Practice
+
+- [973. K Closest Points to Origin](https://leetcode.com/problems/k-closest-points-to-origin/) (a heap is the expected answer; a k-d tree is the scalable one)
+- [427. Construct Quad Tree](https://leetcode.com/problems/construct-quad-tree/)
+- [558. Logical OR of Two Binary Grids Represented as Quad-Trees](https://leetcode.com/problems/logical-or-of-two-binary-grids-represented-as-quad-trees/)
+- Extend `KdTree` to return the k nearest neighbours with a max-heap of size k.
+
+## Interview angle
+
+- *"Design a 'find nearby drivers' service."* Start with geohash or S2 cells as keys (cell ID prefix = area), store driver locations in memory per cell, query the user's cell and its neighbours, and rank by exact distance. Mention update rate (drivers move every few seconds), sharding by cell, and hot cells in city centres. Bring up k-d trees or R-trees as the in-memory or database alternatives and why cells shard better.
+- Know the k-d tree's pruning rule for nearest neighbour; it is the same "can the other side still win?" test as branch and bound.
