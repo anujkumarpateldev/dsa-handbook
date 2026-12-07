@@ -1,0 +1,73 @@
+---
+title: Skip lists
+description: The probabilistic alternative to balanced trees, with express lanes over a sorted linked list, expected O(log n) operations, and why concurrent and storage systems love them.
+sidebar:
+  order: 6
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** implement a skip list, prove its expected O(log n) search cost and O(n) space, and explain why Redis, LevelDB and Java's concurrent collections use skip lists instead of balanced trees.
+
+## Concept
+
+A skip list (Pugh, 1990) is not a tree, but it solves the same problem: an ordered set with O(log n) search, insert and delete. It is included here because interviewers treat it as the main alternative to balanced trees.
+
+Start with a **sorted linked list**. Searching it is O(n). Now add an "express lane": a second list containing every other node. Search the express lane until the next key would overshoot, then drop down. Add a lane over that one with every fourth node, and so on. With log₂ n lanes, search takes O(log n), like binary search.
+
+Maintaining "exactly every other node" under inserts would be expensive. Instead, **flip coins**: when inserting a node, give it level 1, then keep flipping a fair coin and add a level for every heads. About half the nodes reach level 2, a quarter reach level 3, and so on.
+
+```
+level 3:  head ─────────────────────────▶ 30 ──────────────────▶ nil
+level 2:  head ──────────▶ 12 ──────────▶ 30 ────────▶ 50 ─────▶ nil
+level 1:  head ─▶ 5 ─▶ 9 ─▶ 12 ─▶ 17 ─▶ 25 ─▶ 30 ─▶ 41 ─▶ 50 ─▶ 62 ─▶ nil
+```
+
+**Search** starts at the top level of the head: move right while the next key is smaller than the target, otherwise drop down a level. **Insert** does the same search, remembering the last node visited on each level (the `update` array), then splices the new node into each of its levels.
+
+## Code
+
+<JavaSource file="dsa/trees/balanced/SkipList.java" region="node" />
+
+<JavaSource file="dsa/trees/balanced/SkipList.java" region="search" />
+
+<JavaSource file="dsa/trees/balanced/SkipList.java" region="insert" />
+
+## Complexity
+
+| | Expected | Worst case |
+| --- | --- | --- |
+| search, insert, delete | O(log n) | O(n), with vanishing probability |
+| Number of levels | about log₂ n | |
+| Pointers per node (p = 1/2) | 2 | |
+
+The tests insert 100,000 keys and measure about 2.0 pointers per node and about 17 to 20 levels (log₂ 100,000 ≈ 16.6).
+
+<details>
+<summary>Proof sketch: expected search cost is O(log n)</summary>
+
+Trace the search path **backwards**, from the found position up to the top-left. At each node on the way back, the path either came from the left (on the same level) or from above. When we are at a node on level i, it reaches level i + 1 with probability 1/2, independently. If it does, the backward path goes up; otherwise it goes left. So the expected number of left moves before each move up is 1 (a fair coin needs on average 2 flips to come up heads, one of them a "left"). There are about log₂ n levels, so the expected path length is about 2 log₂ n. The expected number of levels above log₂ n is a constant, because the chance that any node reaches level log₂ n + c is at most n · 2<sup>−(log₂ n + c)</sup> = 2<sup>−c</sup>.
+
+Space: each node's expected number of levels is 1 + 1/2 + 1/4 + ... = 2, so the total is 2n pointers.
+</details>
+
+<Aside type="tip" title="Tuning p">
+With promotion probability p = 1/4 instead of 1/2, nodes have about 1.33 pointers on average, and searches cost somewhat more comparisons. Redis uses p = 1/4.
+</Aside>
+
+## In the real world
+
+- **Redis sorted sets** (`ZADD`, `ZRANGE`, `ZRANK`) use a skip list (plus a hash map for lookup by member). Each forward link stores a **span**, the number of nodes it skips, so rank queries are O(log n): the same augmentation idea as [order statistics](../../03-bst/05-order-statistics/).
+- **LevelDB and RocksDB** keep their in-memory **memtable** in a skip list; it supports concurrent reads during writes and is flushed in sorted order to disk (Module 6).
+- **Java's `ConcurrentSkipListMap` and `ConcurrentSkipListSet`** are the standard concurrent sorted collections. There is no `ConcurrentTreeMap`: making rebalancing rotations safe without a global lock is hard, while a skip list insert only changes a few independent `next` pointers, which can be updated with compare-and-swap.
+
+## Practice
+
+- [1206. Design Skiplist](https://leetcode.com/problems/design-skiplist/) (Hard): supports duplicates; return whether erase removed something.
+- Extend the skip list with spans so that `rank(key)` and `select(k)` are O(log n).
+
+## Interview angle
+
+- *"Why would you choose a skip list over a red-black tree?"* Simpler code, easy lock-free concurrency, cheap in-order iteration along level 1, and simple range scans. Against it: more memory per entry than a tight tree in C, and only expected (not worst-case) bounds.
+- *"How does Redis implement ZRANK in O(log n)?"* Spans on forward links, summed along the search path.

@@ -1,0 +1,80 @@
+---
+title: Treaps
+description: Randomised balancing with priorities, why a treap is a random BST whatever the input order, and split and merge as the building blocks for range operations.
+sidebar:
+  order: 4
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** explain why a treap is balanced in expectation for every input, implement it with split and merge, and use those two operations to delete or extract whole key ranges in O(log n).
+
+## Concept
+
+[Lesson 6 of Module 3](../../03-bst/06-average-case/) showed that a BST built from a **random** insertion order has expected depth O(log n), but real input is not random. A **treap** (Seidel and Aragon, 1989) supplies the randomness itself.
+
+Each node gets a key and a **random priority**. The tree is:
+
+- a **BST** by key, and
+- a **max-heap** by priority: every node's priority is larger than its children's.
+
+For distinct keys and priorities, exactly one tree satisfies both. It is the BST you would get by inserting the keys in **decreasing priority order**: the highest priority is the root, and so on. Since priorities are random, that insertion order is a uniformly random permutation, **whatever order the keys actually arrive in**. So a treap is a random BST, with expected depth about 1.39 log₂ n, even for sorted input or adversarial input, as long as the adversary cannot see the priorities.
+
+### Split and merge
+
+The cleanest treap implementations are built on two operations:
+
+- **split(t, k)** cuts treap *t* into two treaps: keys < k and keys ≥ k. Walk down the search path for *k*; each node goes to the left or right result, and pointers along the path are re-hung. O(depth).
+- **merge(a, b)**, where every key in *a* is smaller than every key in *b*, joins them. The root is whichever of the two roots has the higher priority; recurse into the side where the other tree must go. O(depth).
+
+Then everything else is short:
+
+- **insert(k):** split at k, merge(left, new node), merge with right.
+- **delete(k):** split at k and at k + 1, and merge the outer two parts, dropping the middle.
+- **delete all keys in [lo, hi]:** the same with lo and hi + 1, in expected O(log n) **however many keys are removed**.
+
+## Code
+
+<JavaSource file="dsa/trees/balanced/Treap.java" region="node" />
+
+<JavaSource file="dsa/trees/balanced/Treap.java" region="splitMerge" />
+
+<JavaSource file="dsa/trees/balanced/Treap.java" region="ops" />
+
+## Complexity
+
+| Operation | Expected time | Worst case |
+| --- | --- | --- |
+| search, insert, delete | O(log n) | O(n), with vanishing probability |
+| split, merge | O(log n) | |
+| delete or extract a range | O(log n) | |
+| Expected rotations per insert (rotation-based version) | < 2 | |
+
+In the experiment, one million **sorted** keys gave a treap of height 46, against 999,999 for a plain BST.
+
+<details>
+<summary>Why split runs in O(depth)</summary>
+
+Split visits only the nodes on the search path for *k*. At each one it makes O(1) changes and continues into one child. So its cost is the length of that path, which is O(log n) in expectation for a treap. The two results are valid treaps because split never changes the relative order of priorities along any path, so heap order is preserved, and it separates keys by comparison, so BST order is preserved. Merge is symmetric: it walks down the right spine of *a* and the left spine of *b*.
+</details>
+
+<Aside type="tip" title="Implicit treaps">
+Drop the keys and order nodes by **position** instead, using subtree sizes (as in [order statistics](../../03-bst/05-order-statistics/)). split(t, i) then cuts a sequence at index *i*. You get a sequence that supports insert, delete, cut-and-paste and reversal of any range in O(log n): a rope. This is a favourite trick in competitive programming.
+</Aside>
+
+## In the real world
+
+- Treaps and related randomised trees are used where **simple code** and **cheap splitting and joining** matter more than strict worst-case bounds: in-memory indexes, ropes for text editing, and persistent (immutable, versioned) maps in functional languages.
+- The same "randomness you control" idea protects hash tables from flooding attacks (randomised hash seeds) and is the basis of **skip lists**, two lessons on.
+
+## Practice
+
+- [1649. Create Sorted Array through Instructions](https://leetcode.com/problems/create-sorted-array-through-instructions/) (Hard): a size-augmented treap answers both rank queries.
+- [699. Falling Squares](https://leetcode.com/problems/falling-squares/) (Hard): range assignments, a good split and merge exercise.
+- [715. Range Module](https://leetcode.com/problems/range-module/) (Hard): add and remove ranges; split and merge make removal of a range one line.
+
+## Interview angle
+
+- *"How can a randomised structure guarantee anything?"* It guarantees the **expected** cost for every input, rather than the cost averaged over inputs. No input is bad; only unlucky coin flips are, and they are exponentially unlikely to be very unlucky.
+- *"What if an attacker learns the random seed?"* Then they can force bad shapes again. Use a strong, per-process random source if inputs can be adversarial.

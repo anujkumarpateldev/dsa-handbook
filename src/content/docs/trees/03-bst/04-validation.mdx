@@ -71,7 +71,7 @@ A tree with a key equal to `Integer.MAX_VALUE` breaks a version that uses `int` 
 
 - **Defensive deserialisation.** If a service loads a sorted structure from disk or the network (an index file, a cached tree), validating the invariant before using it prevents silent wrong answers from a corrupted or malicious file.
 - **Database consistency checks.** `amcheck` in PostgreSQL and `CHECK TABLE` in MySQL verify that B-tree index pages are in key order and that each child's keys fall inside the bounds given by the parent, which is the inherited-bounds check at page level.
-- **Property-based testing.** When you implement your own tree (as in [Module 4](../../04-balanced/)), call the validator after every operation in randomised tests. The tests for this handbook do exactly that.
+- **Property-based testing.** When you implement your own tree (as in [Module 4](../../04-balanced/01-rotations/)), call the validator after every operation in randomised tests. The tests for this handbook do exactly that.
 
 ## Practice
 

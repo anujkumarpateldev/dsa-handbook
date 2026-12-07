@@ -16,6 +16,8 @@
  *             name ("pre" | "in" | "post" | "level") to preselect it.
  *   bst       Show binary-search-tree controls: insert, search and delete a key,
  *             highlighting the path followed. Values must be numbers. Default false.
+ *   avl       Like `bst`, but the tree rebalances itself as an AVL tree after
+ *             every insert and delete, and reports each rotation. Default false.
  *
  * Clicking a node shows its depth, height, subtree size, parent and its
  * index in the array representation. The panel also classifies the whole
@@ -28,12 +30,20 @@ interface Props {
   caption?: string;
   traversal?: boolean | 'pre' | 'in' | 'post' | 'level';
   bst?: boolean;
+  avl?: boolean;
 }
-const { values, editable = true, showArray = false, caption, traversal = false, bst = false } = Astro.props;
+const { values, editable = true, showArray = false, caption, traversal = false, avl = false } = Astro.props;
+const bst = Astro.props.bst || avl;
 const travOrder = traversal === true ? 'in' : traversal || '';
 ---
 
-<tree-viz data-values={values} data-show-array={showArray ? 'true' : 'false'} data-traversal={travOrder} class="not-content">
+<tree-viz
+  data-values={values}
+  data-show-array={showArray ? 'true' : 'false'}
+  data-traversal={travOrder}
+  data-avl={avl ? 'true' : 'false'}
+  class="not-content"
+>
   <figure class="tv">
     {
       editable && (
@@ -188,6 +198,49 @@ const travOrder = traversal === true ? 'in' : traversal || '';
     }
     while (out.length && out[out.length - 1] === 'null') out.pop();
     return `[${out.join(',')}]`;
+  }
+
+  /** AVL repair: post-order over the tree, rotating wherever |balance| > 1. Returns the new root. */
+  function avlFix(root: Node | null, log: string[], touched: Set<Node>): Node | null {
+    const rotR = (y: Node): Node => {
+      const x = y.left!;
+      y.left = x.right;
+      x.right = y;
+      return x;
+    };
+    const rotL = (x: Node): Node => {
+      const y = x.right!;
+      x.right = y.left;
+      y.left = x;
+      return y;
+    };
+    const bf = (n: Node | null) => (n ? height(n.left) - height(n.right) : 0);
+    const fix = (n: Node | null): Node | null => {
+      if (!n) return n;
+      n.left = fix(n.left);
+      n.right = fix(n.right);
+      const b = bf(n);
+      if (b > 1) {
+        if (bf(n.left) < 0) {
+          log.push(`LR case at ${n.val}: rotate left at ${n.left!.val}, then right at ${n.val}`);
+          n.left = rotL(n.left!);
+        } else log.push(`LL case at ${n.val}: rotate right`);
+        const r = rotR(n);
+        touched.add(r);
+        return r;
+      }
+      if (b < -1) {
+        if (bf(n.right) > 0) {
+          log.push(`RL case at ${n.val}: rotate right at ${n.right!.val}, then left at ${n.val}`);
+          n.right = rotR(n.right!);
+        } else log.push(`RR case at ${n.val}: rotate left`);
+        const r = rotL(n);
+        touched.add(r);
+        return r;
+      }
+      return n;
+    };
+    return fix(root);
   }
 
   type Frame = { visit: Node; box: Node[] };
@@ -367,6 +420,17 @@ const travOrder = traversal === true ? 'in' : traversal || '';
             this.path = new Set(child ? [child] : []);
           }
           msg.textContent = trail + note;
+        }
+      }
+      if (this.dataset.avl === 'true' && (op === 'insert' || op === 'delete')) {
+        const log: string[] = [];
+        const touched = new Set<Node>();
+        this.root = avlFix(this.root, log, touched);
+        if (log.length) {
+          msg.textContent += ' Rebalanced: ' + log.join('; ') + '.';
+          this.path = touched;
+        } else {
+          msg.textContent += ' Still balanced: no rotation needed.';
         }
       }
       reindex(this.root);
@@ -556,6 +620,7 @@ const travOrder = traversal === true ? 'in' : traversal || '';
           ['Depth', String(depth(s))],
           ['Height', String(height(s))],
           ['Subtree size', String(size(s))],
+          ['Balance (h(L) − h(R))', String(height(s.left) - height(s.right))],
           ['Parent', s.parent ? s.parent.val : '(root)'],
           ['Array index', String(s.idx)],
         );

@@ -1,0 +1,121 @@
+---
+title: Red-black trees
+description: The red-black invariants, their one-to-one link with 2-3 trees, a left-leaning red-black tree implementation, and the proof that height is at most 2 log₂(n + 1).
+sidebar:
+  order: 3
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** state the red-black properties, explain them through 2-3 trees (which makes them easy to remember), read and write a left-leaning red-black tree, and prove its height bound.
+
+## Concept
+
+Red-black trees are the balanced BST most libraries actually ship: Java's `TreeMap`, C++'s `std::map`, the Linux kernel's `rbtree`. They are less strictly balanced than AVL trees, which buys them cheaper updates.
+
+### The classic definition (CLRS)
+
+Every node is red or black, and:
+
+1. The root is black.
+2. Every null leaf is black.
+3. A red node has no red child (**no two reds in a row**).
+4. Every path from a node down to a null leaf passes the **same number of black nodes** (its *black height*).
+
+### The idea behind it: 2-3 trees
+
+The rules look arbitrary until you see where they come from. A **2-3 tree** is a search tree whose nodes hold either 1 key and 2 children (a 2-node) or 2 keys and 3 children (a 3-node), and where **all leaves are at exactly the same depth**. It is perfectly balanced by construction:
+
+- **Insert** into the bottom node. If that makes it hold 3 keys, split it and push the middle key up to the parent, which may split in turn. If the root splits, the tree grows one level **at the top**, so all leaves stay at the same depth.
+
+A red-black tree is a 2-3 tree (or 2-3-4 tree, in the CLRS version) written as a binary tree. A 3-node `[a b]` becomes two binary nodes joined by a **red link**:
+
+```
+   2-3 tree:      [ a  b ]            red-black tree:      b
+                 /   |    \                               // \        (// = red link)
+               <a  a..b   >b                             a   >b
+                                                        / \
+                                                      <a  a..b
+```
+
+Read the red-black rules through that lens:
+
+- **No two reds in a row:** no 2-3 node holds more than 2 keys.
+- **Equal black height:** black links are the real 2-3 tree edges, and all 2-3 leaves are at the same depth.
+
+### Left-leaning red-black trees (LLRB)
+
+Sedgewick's **left-leaning** variant (2008) adds one rule: **red links lean left**. Then each 2-3 tree corresponds to exactly one LLRB tree, and the code shrinks to three local fixes applied on the way up after every insert:
+
+| Situation | Fix | 2-3 tree meaning |
+| --- | --- | --- |
+| Right child red, left child black | rotate left | turn a right-leaning 3-node into a left-leaning one |
+| Left child red and its left child red | rotate right | two reds in a row: lay out a temporary 4-node |
+| Both children red | flip colours | split the 4-node: pass the middle key up |
+
+## Code
+
+The colour is stored on the node and means "the link from my parent to me is red". New nodes are red because a new key always joins an existing 2-3 node.
+
+<JavaSource file="dsa/trees/balanced/RedBlackTree.java" region="node" />
+
+<JavaSource file="dsa/trees/balanced/RedBlackTree.java" region="primitives" />
+
+Insert is a BST insert plus `fixUp` on the way back. The root is recoloured black at the end, which is the moment the 2-3 tree grows taller.
+
+<JavaSource file="dsa/trees/balanced/RedBlackTree.java" region="insert" />
+
+Delete is the hardest part of any red-black tree. The LLRB approach keeps a red link on the way down (`moveRedLeft` and `moveRedRight` borrow a key from a sibling), so the node finally removed is always part of a 3-node and removing it cannot change any black height:
+
+<JavaSource file="dsa/trees/balanced/RedBlackTree.java" region="delete" />
+
+The checker verifies every invariant, and the tests run it after every 20 random operations:
+
+<JavaSource file="dsa/trees/balanced/RedBlackTree.java" region="check" />
+
+## Complexity
+
+| Operation | Time | Rotations (classic red-black) |
+| --- | --- | --- |
+| search | O(log n) | 0 |
+| insert | O(log n) | at most 2 |
+| delete | O(log n) | at most 3 |
+| Height | ≤ 2 log₂(n + 1) | |
+
+The LLRB variant does a few more rotations than the classic version, because it also rotates to keep reds leaning left, but has the same O(log n) bounds. In the experiment with one million keys, LLRB height was 19 for sorted input and 27 for random input.
+
+<details>
+<summary>Proof sketch: height ≤ 2 log₂(n + 1)</summary>
+
+Let *b* be the black height of the root. Ignoring red nodes, every path from the root to a null has exactly *b* black nodes, so the tree contains a complete binary tree of black nodes with b levels: n ≥ 2<sup>b</sup> − 1, so b ≤ log₂(n + 1).
+
+Red nodes never come two in a row, so at most every other node on any path is red: height ≤ 2b ≤ 2 log₂(n + 1). ∎
+
+In 2-3 tree terms: the 2-3 tree has height at most log₂(n + 1) (every node has at least 2 children), and each 2-3 level becomes at most 2 binary levels.
+</details>
+
+<Aside type="tip" title="Know the 2-3 picture, not the case tables">
+CLRS lists six insert cases and eight delete cases. Interviewers rarely expect them. They do expect you to explain *why* red-black trees are balanced, and the 2-3 tree view does that in two sentences.
+</Aside>
+
+## In the real world
+
+- **Java:** `TreeMap` and `TreeSet` are red-black trees (following CLRS). Since Java 8, `HashMap` converts a bucket with 8 or more colliding entries into a small red-black tree (once the table has at least 64 buckets), so even bad hash codes cost O(log n) per lookup.
+- **C++:** `std::map` and `std::set` are red-black trees in all major standard libraries.
+- **Linux kernel:** `lib/rbtree.c` is used by the memory manager for virtual memory areas, by the EEVDF CPU scheduler, by timers, and by many file systems.
+- **Databases** use them for in-memory structures such as lock tables, while on-disk indexes use B-trees, which are 2-3 trees' big cousins (Module 6).
+
+## Practice
+
+There is no LeetCode problem that asks for a red-black tree directly; these exercises check understanding:
+
+- Insert the keys 1 to 10 in order into an empty LLRB tree on paper. Draw the 2-3 tree after each insert.
+- Prove that an LLRB tree with *n* nodes has at most ⌊n/2⌋ red links.
+- [220. Contains Duplicate III](https://leetcode.com/problems/contains-duplicate-iii/) and [729. My Calendar I](https://leetcode.com/problems/my-calendar-i/): solve them with `TreeMap`, knowing it is the red-black tree above.
+
+## Interview angle
+
+- *"Explain red-black trees."* Start from 2-3 trees: perfectly balanced, grow at the root. Then red links encode 3-nodes, which explains both rules and the 2 log n bound.
+- *"Why does Java's HashMap use red-black trees in buckets?"* To bound the damage of many collisions, including deliberate hash-flooding attacks, at O(log n) instead of O(n).
+- *"What is the cost of a red-black tree compared with a sorted array?"* Pointers and colour per node (often 40 or more bytes per entry in Java) and poor cache locality, against O(log n) updates instead of O(n).

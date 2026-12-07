@@ -11,7 +11,8 @@ A learner-built handbook of data structures and algorithms, aimed at senior and 
 | Trees, Module 1: Foundations | Written |
 | Trees, Module 2: Traversals | Written |
 | Trees, Module 3: Binary search trees | Written |
-| Trees, Modules 4 to 8 | Outlined |
+| Trees, Module 4: Balanced trees | Written |
+| Trees, Modules 5 to 8 | Outlined |
 | Graphs, DP, and more | Planned |
 
 ## Project layout
