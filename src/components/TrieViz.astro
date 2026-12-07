@@ -1,0 +1,323 @@
+---
+/**
+ * Interactive trie: insert and delete words, search a word or prefix, and list completions.
+ *
+ *   <TrieViz words="car,card,care,cat,dog" />
+ *
+ * Props
+ *   words    Comma-separated lowercase words inserted at start.
+ *   caption  Optional caption.
+ */
+interface Props {
+  words?: string;
+  caption?: string;
+}
+const { words = '', caption } = Astro.props;
+---
+
+<trie-viz data-words={words} class="not-content">
+  <figure class="tr">
+    <form class="tr-form">
+      <label>
+        Word or prefix
+        <input class="tr-word" type="text" value="ca" aria-label="Word or prefix" autocomplete="off" />
+      </label>
+      <button type="submit" data-op="insert">Insert</button>
+      <button type="button" data-op="search">Search</button>
+      <button type="button" data-op="complete">Autocomplete</button>
+      <button type="button" data-op="delete">Delete</button>
+      <button type="button" data-op="clear">Clear</button>
+    </form>
+    <p class="tr-msg" aria-live="polite"></p>
+    <div class="tr-canvas" role="img" aria-label="Trie diagram"></div>
+    <p class="tr-stats"></p>
+    {caption && <figcaption>{caption}</figcaption>}
+  </figure>
+</trie-viz>
+
+<script>
+  type TNode = { ch: string; end: boolean; kids: Map<string, TNode> };
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const R = 13;
+  const DX = 34;
+  const DY = 52;
+
+  function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    return e;
+  }
+
+  const fresh = (ch: string): TNode => ({ ch, end: false, kids: new Map() });
+
+  class TrieViz extends HTMLElement {
+    root = fresh('');
+    path = new Set<TNode>();
+    hits = new Set<TNode>();
+
+    connectedCallback() {
+      const form = this.querySelector<HTMLFormElement>('.tr-form')!;
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.op('insert');
+      });
+      form.querySelectorAll<HTMLButtonElement>('button[type=button]').forEach((b) =>
+        b.addEventListener('click', () => this.op(b.dataset.op!)),
+      );
+      for (const w of (this.dataset.words ?? '').split(',')) {
+        const word = w.trim().toLowerCase();
+        if (/^[a-z]+$/.test(word)) this.insert(word);
+      }
+      this.render();
+    }
+
+    msg(text: string) {
+      this.querySelector('.tr-msg')!.textContent = text;
+    }
+
+    insert(w: string): boolean {
+      let x = this.root;
+      for (const c of w) {
+        if (!x.kids.has(c)) x.kids.set(c, fresh(c));
+        x = x.kids.get(c)!;
+      }
+      if (x.end) return false;
+      x.end = true;
+      return true;
+    }
+
+    /** Nodes along w's path; stops where the path breaks. */
+    walk(w: string): TNode[] {
+      const out = [this.root];
+      let x = this.root;
+      for (const c of w) {
+        const y = x.kids.get(c);
+        if (!y) break;
+        out.push(y);
+        x = y;
+      }
+      return out;
+    }
+
+    words(x: TNode, prefix: string, out: { w: string; n: TNode }[]) {
+      if (x.end) out.push({ w: prefix, n: x });
+      for (const c of [...x.kids.keys()].sort()) this.words(x.kids.get(c)!, prefix + c, out);
+    }
+
+    remove(w: string): boolean {
+      const nodes = this.walk(w);
+      if (nodes.length !== w.length + 1 || !nodes[w.length].end) return false;
+      nodes[w.length].end = false;
+      // Prune from the bottom while a node is no word's end and has no children.
+      for (let i = w.length; i > 0; i--) {
+        const n = nodes[i];
+        if (n.end || n.kids.size) break;
+        nodes[i - 1].kids.delete(w[i - 1]);
+      }
+      return true;
+    }
+
+    op(op: string) {
+      const w = this.querySelector<HTMLInputElement>('.tr-word')!.value.trim().toLowerCase();
+      this.path = new Set();
+      this.hits = new Set();
+      if (op === 'clear') {
+        this.root = fresh('');
+        this.msg('Cleared.');
+        this.render();
+        return;
+      }
+      if (!/^[a-z]*$/.test(w) || (op !== 'complete' && w === '')) {
+        this.msg('Use letters a to z only.');
+        return;
+      }
+      const nodes = this.walk(w);
+      const full = nodes.length === w.length + 1;
+      if (op === 'insert') {
+        const before = this.count();
+        const ok = this.insert(w);
+        this.walk(w).forEach((n) => this.path.add(n));
+        this.msg(ok ? `Inserted "${w}": ${this.count() - before} new node(s); the rest of the path was shared.` : `"${w}" is already stored.`);
+      } else if (op === 'search') {
+        nodes.forEach((n) => this.path.add(n));
+        if (!full) this.msg(`"${w}" is not a prefix of any word: the path breaks after "${w.slice(0, nodes.length - 1)}". ${nodes.length} node(s) checked.`);
+        else if (nodes[w.length].end) {
+          this.hits.add(nodes[w.length]);
+          this.msg(`Found the word "${w}" after following ${w.length} edge(s), whatever the number of stored words.`);
+        } else this.msg(`"${w}" is a prefix of stored words but not a word itself (its last node is not marked as an end).`);
+      } else if (op === 'complete') {
+        nodes.forEach((n) => this.path.add(n));
+        if (!full) {
+          this.msg(`No stored word starts with "${w}".`);
+        } else {
+          const out: { w: string; n: TNode }[] = [];
+          this.words(nodes[w.length], w, out);
+          out.forEach((o) => this.hits.add(o.n));
+          this.msg(`${out.length} word(s) start with "${w}": ${out.map((o) => o.w).join(', ')}.`);
+        }
+      } else if (op === 'delete') {
+        const before = this.count();
+        const ok = this.remove(w);
+        this.msg(ok ? `Deleted "${w}" and pruned ${before - this.count()} node(s) that no other word used.` : `"${w}" is not stored.`);
+      }
+      this.render();
+    }
+
+    count(): number {
+      let n = 0;
+      const go = (x: TNode) => {
+        n++;
+        x.kids.forEach(go);
+      };
+      go(this.root);
+      return n;
+    }
+
+    render() {
+      const canvas = this.querySelector<HTMLElement>('.tr-canvas')!;
+      canvas.replaceChildren();
+      const pos = new Map<TNode, { x: number; y: number }>();
+      let cursor = R + 6;
+      let depth = 0;
+      const place = (n: TNode, d: number) => {
+        depth = Math.max(depth, d);
+        const kids = [...n.kids.keys()].sort().map((c) => n.kids.get(c)!);
+        if (!kids.length) {
+          pos.set(n, { x: cursor, y: R + 6 + d * DY });
+          cursor += DX;
+          return;
+        }
+        kids.forEach((c) => place(c, d + 1));
+        const xs = kids.map((c) => pos.get(c)!.x);
+        pos.set(n, { x: (xs[0] + xs[xs.length - 1]) / 2, y: R + 6 + d * DY });
+      };
+      place(this.root, 0);
+      const w = Math.max(cursor - DX + R + 6, 2 * R + 12);
+      const h = 2 * R + 12 + depth * DY;
+      const svg = el('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h });
+      for (const [n, p] of pos)
+        for (const c of n.kids.values()) {
+          const cp = pos.get(c)!;
+          const on = this.path.has(n) && this.path.has(c);
+          svg.append(el('line', { x1: p.x, y1: p.y + R, x2: cp.x, y2: cp.y - R, class: on ? 'tr-edge on' : 'tr-edge' }));
+          const side = cp.x > p.x ? 8 : -8;                 // put the letter beside the edge, away from it
+          const t = el('text', { x: (p.x + cp.x) / 2 + side, y: (p.y + cp.y) / 2 + 4, class: 'tr-label', 'text-anchor': 'middle' });
+          t.textContent = c.ch;
+          svg.append(t);
+        }
+      for (const [n, p] of pos) {
+        const cls = ['tr-node'];
+        if (this.path.has(n)) cls.push('path');
+        if (this.hits.has(n)) cls.push('hit');
+        if (n.end) cls.push('end');
+        const g = el('g', { class: cls.join(' ') });
+        g.append(el('circle', { cx: p.x, cy: p.y, r: R }));
+        if (n.end) g.append(el('circle', { cx: p.x, cy: p.y, r: R - 4, class: 'tr-ring' }));
+        const t = el('text', { x: p.x, y: p.y, 'dominant-baseline': 'central', 'text-anchor': 'middle' });
+        t.textContent = n === this.root ? '·' : n.ch;
+        g.append(t);
+        svg.append(g);
+      }
+      canvas.append(svg);
+      const all: { w: string; n: TNode }[] = [];
+      this.words(this.root, '', all);
+      const letters = all.reduce((s, o) => s + o.w.length, 0);
+      this.querySelector('.tr-stats')!.textContent =
+        `${all.length} word(s), ${letters} letters in total, stored in ${this.count()} nodes including the root. ` +
+        'A double ring marks the end of a word; shared prefixes are stored once.';
+    }
+  }
+
+  customElements.define('trie-viz', TrieViz);
+</script>
+<style>
+  .tr {
+    margin: 1.5rem 0;
+    padding: 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg-nav);
+  }
+  .tr-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+  }
+  .tr-form label {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+  }
+  .tr-form input,
+  .tr-form select {
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.25rem;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    font-family: var(--sl-font-mono);
+  }
+  .tr-form input {
+    width: 9rem;
+  }
+  .tr-form button {
+    padding: 0.35rem 0.7rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--sl-color-accent);
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+    cursor: pointer;
+  }
+  .tr-msg {
+    min-height: 1.5em;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+    margin: 0.5rem 0;
+  }
+  .tr-canvas {
+    overflow-x: auto;
+    text-align: center;
+  }
+  .tr-canvas :global(.tr-edge) {
+    stroke: var(--sl-color-gray-4);
+    stroke-width: 1.5;
+  }
+  .tr-canvas :global(.tr-edge.on) {
+    stroke: var(--sl-color-orange);
+    stroke-width: 2.5;
+  }
+  .tr-canvas :global(.tr-label) {
+    fill: var(--sl-color-gray-2);
+    font: 600 11px var(--sl-font-mono);
+  }
+  .tr-canvas :global(.tr-node circle) {
+    fill: var(--sl-color-bg);
+    stroke: var(--sl-color-gray-3);
+    stroke-width: 1.5;
+  }
+  .tr-canvas :global(.tr-node circle.tr-ring) {
+    fill: none;
+  }
+  .tr-canvas :global(.tr-node.path > circle) {
+    fill: var(--sl-color-orange-low);
+    stroke: var(--sl-color-orange);
+    stroke-width: 2.5;
+  }
+  .tr-canvas :global(.tr-node.hit > circle:first-child) {
+    fill: var(--sl-color-green-low);
+    stroke: var(--sl-color-green);
+    stroke-width: 2.5;
+  }
+  .tr-canvas :global(.tr-node text) {
+    fill: var(--sl-color-white);
+    font: 600 12px var(--sl-font-mono);
+  }
+  .tr-stats,
+  figcaption {
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+    margin-top: 0.5rem;
+  }
+</style>

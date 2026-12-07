@@ -1,0 +1,115 @@
+---
+title: Suffix tries, trees and arrays
+description: Index every substring of a text at once; why suffix tries are too big, what suffix trees fix, and the suffix array with LCP that is used in practice.
+sidebar:
+  order: 8
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** explain why every substring is a prefix of a suffix, compare suffix tries, suffix trees and suffix arrays by size and speed, build a suffix array with its LCP array, and use them for substring search, longest repeated substrings and distinct-substring counts.
+
+## Concept
+
+A [trie](../01-tries/) of words answers questions about **prefixes**. Many text problems ask about **substrings**: does "ana" occur in this genome? How often? What is the longest repeated substring? The key observation:
+
+> Every substring of s is a **prefix of some suffix** of s.
+
+So an index of all suffixes answers substring questions with prefix techniques.
+
+### Suffix trie: simple and too big
+
+Insert every suffix into a trie. Searching a pattern of length m is then an O(m) walk. The problem is size: the trie has one node per **distinct substring**, which is Θ(n²) for most texts. The handbook's experiment on random text over four letters (like DNA):
+
+| Text length n | Suffix trie nodes | Suffix array entries |
+| --- | --- | --- |
+| 100 | 4,806 | 100 |
+| 1,000 | 496,351 | 1,000 |
+| 4,000 | 7,981,196 | 4,000 |
+
+At 4,000 characters the trie already has almost 8 million nodes. A human genome has 3 billion.
+
+### Suffix tree: compress the trie
+
+A **suffix tree** is the [radix-compressed](../01-tries/) suffix trie: chains of single-child nodes become one edge, and each edge label is stored as a pair of indexes into s instead of a copy of the text. It has **at most 2n nodes**, can be built in **O(n)** time (Weiner 1973, McCreight 1976, Ukkonen 1995), and answers substring search in O(m). In practice it needs around 10 to 20 bytes per character and the linear-time construction algorithms are intricate, so it is rarely implemented in interviews or production.
+
+### Suffix array: just the order
+
+A **suffix array** keeps only the **sorted order** of the suffixes: sa[i] is the start position of the i-th smallest suffix. It is one integer per character. Paired with the **LCP array**, where lcp[i] is the length of the longest common prefix of the suffixes at sa[i − 1] and sa[i], it can simulate most suffix tree algorithms.
+
+For s = banana:
+
+| i | sa[i] | Suffix | lcp[i] |
+| --- | --- | --- | --- |
+| 0 | 5 | a | 0 |
+| 1 | 3 | ana | 1 |
+| 2 | 1 | anana | 3 |
+| 3 | 0 | banana | 0 |
+| 4 | 4 | na | 0 |
+| 5 | 2 | nana | 2 |
+
+- **Substring search:** suffixes that start with a pattern p are **contiguous** in sorted order. Two binary searches find the block; its size is the number of occurrences. O(m log n).
+- **Longest repeated substring:** a substring occurs twice exactly when it is a common prefix of two suffixes, and the longest such is between **neighbours** in sorted order: the maximum of lcp. For banana, lcp = 3 at "anana" gives "ana".
+- **Number of distinct substrings:** each suffix contributes its length in prefixes, minus those shared with the previous suffix: n(n + 1)/2 − Σ lcp. For banana: 21 − 6 = 15.
+
+## Code
+
+Prefix doubling (Manber and Myers, 1990): after round k, suffixes are sorted by their first 2<sup>k</sup> characters, using the pair (rank of the first half, rank of the second half). Each round is a sort, and there are at most ⌈log₂ n⌉ rounds:
+
+<JavaSource file="dsa/trees/specialised/SuffixArray.java" region="build" />
+
+Kasai's algorithm builds the LCP array in O(n): moving from suffix i to suffix i + 1 in text order, the common prefix with the sorted neighbour shrinks by at most one, so the total work of the inner loop is O(n):
+
+<JavaSource file="dsa/trees/specialised/SuffixArray.java" region="kasai" />
+
+<JavaSource file="dsa/trees/specialised/SuffixArray.java" region="search" />
+
+<JavaSource file="dsa/trees/specialised/SuffixArray.java" region="repeated" />
+
+And the naive suffix trie, kept for comparison:
+
+<JavaSource file="dsa/trees/specialised/SuffixTrie.java" region="suffixtrie" />
+
+The tests check the suffix array against sorting all suffixes directly, occurrence counts and distinct-substring counts against brute force, and that the suffix trie has exactly one node per distinct substring, on random strings over alphabets of one to three letters (small alphabets create long repeats, the hard case).
+
+## Complexity
+
+| Structure | Build | Space | Substring search |
+| --- | --- | --- | --- |
+| Suffix trie | O(n²) | Θ(n²) nodes typical | O(m) |
+| Suffix tree | O(n) | O(n) nodes, large constants | O(m) |
+| Suffix array, prefix doubling with comparison sort (this code) | O(n log² n) | n integers | O(m log n) |
+| Suffix array, prefix doubling with radix sort | O(n log n) | n integers | O(m log n) |
+| Suffix array, SA-IS or DC3 | O(n) | n integers | O(m log n), or O(m + log n) with LCP tricks |
+
+<details>
+<summary>Why Kasai's algorithm is O(n)</summary>
+
+Let h be the LCP of suffix i with the suffix just before it in sorted order. Drop the first character of both: suffix i + 1 and some other suffix share at least h − 1 characters, and that other suffix sorts before suffix i + 1. The suffix immediately before i + 1 in sorted order shares at least as much, so the LCP for i + 1 is at least h − 1. The code therefore starts comparing from h − 1 instead of 0. h increases by one per successful comparison, decreases by at most one per step, never exceeds n, and there are n steps, so the successful comparisons total at most 2n and the whole algorithm is O(n).
+</details>
+
+<Aside type="tip" title="In interviews, hashing is often enough">
+[1044. Longest Duplicate Substring](https://leetcode.com/problems/longest-duplicate-substring/) is usually solved with **binary search on the length plus a rolling hash** (Rabin–Karp): simpler to write, O(n log n) expected. Mention the suffix array as the deterministic alternative, and know how the LCP gives the answer directly.
+</Aside>
+
+## In the real world
+
+- **Bioinformatics:** read aligners such as BWA and Bowtie index genomes with the **FM-index**, built from the suffix array via the **Burrows–Wheeler transform**, which compresses the index to about the size of the genome itself.
+- **Compression:** bzip2 is built on the Burrows–Wheeler transform, which is computed from a suffix array.
+- **Substring search engines:** suffix arrays and FM-indexes answer arbitrary substring queries that word-based inverted indexes cannot; many code search engines use lighter trigram indexes to narrow candidates first.
+- **Plagiarism and duplicate detection:** longest common substrings between documents through the generalised suffix array of their concatenation.
+
+## Practice
+
+- [1044. Longest Duplicate Substring](https://leetcode.com/problems/longest-duplicate-substring/)
+- [1062. Longest Repeating Substring](https://leetcode.com/problems/longest-repeating-substring/)
+- [1698. Number of Distinct Substrings in a String](https://leetcode.com/problems/number-of-distinct-substrings-in-a-string/)
+- [28. Find the Index of the First Occurrence in a String](https://leetcode.com/problems/find-the-index-of-the-first-occurrence-in-a-string/): compare a suffix array with KMP and Z-algorithm solutions.
+- Longest common substring of two strings: build the suffix array of s + "#" + t and take the largest lcp between neighbours from different strings.
+
+## Interview angle
+
+- Lead with the observation "every substring is a prefix of a suffix"; it explains all three structures.
+- Know the trade-off: suffix tree, fastest queries but heavy; suffix array, compact and simple, with LCP for the same power.
+- In system design (*"search over terabytes of logs for arbitrary substrings"*), compare inverted indexes over tokens or n-grams (Elasticsearch, trigram indexes) with suffix-array or FM-index style indexes, and with brute-force parallel scanning plus compression, which is what many log systems actually do.

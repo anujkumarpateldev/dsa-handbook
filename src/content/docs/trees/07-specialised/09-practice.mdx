@@ -1,0 +1,140 @@
+---
+title: Module 7 practice
+description: A problem set for tries, segment and Fenwick trees, interval and spatial trees, Merkle trees, union-find and suffix structures, with a structure-picking drill and design questions.
+sidebar:
+  order: 9
+  badge:
+    text: Practice
+    variant: tip
+---
+
+import TrieViz from '~/components/TrieViz.astro';
+import SegTreeViz from '~/components/SegTreeViz.astro';
+
+The hardest part of this module in an interview is **recognising which structure fits**. Start with the drill, then work through the problems, then the design questions.
+
+## Which structure? A drill
+
+Decide before opening each answer.
+
+1. Answer "how many earlier elements are greater than this one?" for a stream of 10⁶ numbers. <details><summary>Answer</summary>A **Fenwick tree** over compressed values (or the value range if small): count = seen so far − prefixSum(rank + 1). O(log n) each.</details>
+2. Range minimum over an array that changes. <details><summary>Answer</summary>A **segment tree**: min is not invertible, so a Fenwick tree cannot answer arbitrary ranges. If the array never changes, a sparse table gives O(1) queries.</details>
+3. Suggest the 5 most popular completions as a user types. <details><summary>Answer</summary>A **trie** with the top 5 completions cached in each node, rebuilt offline.</details>
+4. Are users A and B in the same friend group, as friendships are added? <details><summary>Answer</summary>**Union-find**: near-constant time per new friendship and per query. If friendships can also end, union-find alone is not enough.</details>
+5. Which meetings overlap 2 pm to 3 pm, when meetings can overlap each other? <details><summary>Answer</summary>An **interval tree** (or, offline, sort and sweep). If stored meetings never overlap each other, a sorted map with floor and ceiling suffices.</details>
+6. Prove to a phone that a file chunk belongs to a 50 GB download, given only the root hash. <details><summary>Answer</summary>A **Merkle tree** inclusion proof: about log₂(number of chunks) sibling hashes.</details>
+7. Find all restaurants inside the map area the user is looking at. <details><summary>Answer</summary>A **spatial index**: R-tree in a database, a quadtree or k-d tree in memory, or geohash/S2 cell ranges in a key-value store.</details>
+8. Longest substring that appears at least twice in a 10⁵-character string. <details><summary>Answer</summary>A **suffix array plus LCP** (max lcp), or binary search on length with a rolling hash.</details>
+9. Maximum value of a[i] XOR a[j]. <details><summary>Answer</summary>A **binary trie** over the bits, greedy from the highest bit.</details>
+
+## Build it
+
+Use the visualisers to check your answers.
+
+1. Insert *tea, ten, ted, to, inn, in, i*. How many nodes does the trie have, including the root? Delete *ten*: how many nodes are pruned?
+2. In the segment tree below, query 1 to 8. Which nodes are used whole? Is any level split more than twice?
+3. Set a[0] = 100. Which nodes did Set recompute?
+
+<TrieViz words="tea,ten,ted,to,inn,in,i" />
+
+<SegTreeViz values="3,1,4,1,5,9,2,6,5,3" />
+
+<details>
+<summary>Answers</summary>
+
+1. 10 nodes: the root, t, te, tea, ten, ted, to, i, in, inn. Deleting *ten* prunes 1 node; *te* stays because *tea* and *ted* use it.
+2. Five whole nodes: [1], [2], 3..4, 5..7 and [8], with sum 1 + 4 + 6 + 17 + 5 = 33. No level splits more than two nodes, as the proof in the [segment tree lesson](../02-segment-trees/) predicts.
+3. The leaf [0] and every node above it: one root-to-leaf path.
+</details>
+
+More exercises in code:
+
+1. Add `delete` to `RadixTrie`, merging a node back into its parent's edge when it is left with one child and no word end.
+2. Add range minimum with lazy **range assignment** to `LazySegmentTree` (assignments compose: the later one wins).
+3. Make `FenwickTree` two-dimensional and test it against brute-force rectangle sums.
+4. Extend `KdTree.nearest` to return the k nearest points.
+5. Add a consistency proof to `MerkleTree`.
+6. Replace the comparison sort in `SuffixArray` with radix sort to reach O(n log n), and time both on 10⁶ characters.
+
+## Problems
+
+### Tries
+
+| Problem | Key idea |
+| --- | --- |
+| [208. Implement Trie](https://leetcode.com/problems/implement-trie-prefix-tree/) | The basics |
+| [211. Add and Search Words](https://leetcode.com/problems/design-add-and-search-words-data-structure/) | `.` branches into all children |
+| [212. Word Search II](https://leetcode.com/problems/word-search-ii/) | One trie, DFS the grid in step |
+| [421. Maximum XOR of Two Numbers](https://leetcode.com/problems/maximum-xor-of-two-numbers-in-an-array/) | Binary trie, greedy on bits |
+| [1268. Search Suggestions System](https://leetcode.com/problems/search-suggestions-system/) | Trie with top 3 per node, or sort and binary search |
+| [745. Prefix and Suffix Search](https://leetcode.com/problems/prefix-and-suffix-search/) | Insert suffix + "#" + word |
+
+### Range queries
+
+| Problem | Key idea |
+| --- | --- |
+| [307. Range Sum Query - Mutable](https://leetcode.com/problems/range-sum-query-mutable/) | Fenwick or segment tree |
+| [315. Count of Smaller Numbers After Self](https://leetcode.com/problems/count-of-smaller-numbers-after-self/) | Compress, Fenwick from the right |
+| [327. Count of Range Sum](https://leetcode.com/problems/count-of-range-sum/) | Fenwick over compressed prefix sums, or merge sort |
+| [218. The Skyline Problem](https://leetcode.com/problems/the-skyline-problem/) | Sweep with a heap or segment tree |
+| [715. Range Module](https://leetcode.com/problems/range-module/) | Sorted map of intervals, or lazy segment tree |
+| [732. My Calendar III](https://leetcode.com/problems/my-calendar-iii/) | Range add, global max |
+
+### Intervals and space
+
+| Problem | Key idea |
+| --- | --- |
+| [729. My Calendar I](https://leetcode.com/problems/my-calendar-i/) | Floor and ceiling in a sorted map |
+| [352. Data Stream as Disjoint Intervals](https://leetcode.com/problems/data-stream-as-disjoint-intervals/) | Merge with neighbours in a sorted map |
+| [1851. Minimum Interval to Include Each Query](https://leetcode.com/problems/minimum-interval-to-include-each-query/) | Sort queries, heap of intervals |
+| [427. Construct Quad Tree](https://leetcode.com/problems/construct-quad-tree/) | Recursive split of a grid |
+
+### Union-find
+
+| Problem | Key idea |
+| --- | --- |
+| [684. Redundant Connection](https://leetcode.com/problems/redundant-connection/) | First union that fails |
+| [721. Accounts Merge](https://leetcode.com/problems/accounts-merge/) | Union through shared emails |
+| [305. Number of Islands II](https://leetcode.com/problems/number-of-islands-ii/) | Count down on each successful union |
+| [1584. Min Cost to Connect All Points](https://leetcode.com/problems/min-cost-to-connect-all-points/) | Kruskal |
+| [839. Similar String Groups](https://leetcode.com/problems/similar-string-groups/) | Union similar pairs |
+
+### Strings and hashing
+
+| Problem | Key idea |
+| --- | --- |
+| [1044. Longest Duplicate Substring](https://leetcode.com/problems/longest-duplicate-substring/) | Suffix array + LCP, or binary search + rolling hash |
+| [1698. Number of Distinct Substrings](https://leetcode.com/problems/number-of-distinct-substrings-in-a-string/) | n(n + 1)/2 − Σ lcp |
+| [652. Find Duplicate Subtrees](https://leetcode.com/problems/find-duplicate-subtrees/) | Merkle-style subtree hashing |
+
+## Design questions
+
+<details>
+<summary>1. Design typeahead search for 1 billion daily queries.</summary>
+
+Offline: aggregate query logs (for example daily, plus a fast path for trending queries), build a trie of popular queries with the top k completions precomputed at each node, serialise it, and ship it to serving nodes. Online: serve from memory, shard by prefix (first one or two characters, rebalanced for skew), cache hot prefixes at the edge and in the browser. Discuss personalisation (merge global and per-user lists), filtering offensive terms, freshness, and memory: store completions as IDs and compress the trie.
+</details>
+
+<details>
+<summary>2. Design a leaderboard that answers "what is my rank?" for 100 million players with frequent score updates.</summary>
+
+Rank = number of players with a higher score. With a bounded score range, a **Fenwick tree of counts per score** answers rank in O(log range) and updates in O(log range); shard by score range and keep per-shard totals. Alternatives: a sorted set (Redis ZSET, a skip list) per shard, or exact rank only for the top N and an approximate percentile elsewhere.
+</details>
+
+<details>
+<summary>3. Keep 3 replicas of a 10 TB key-value store consistent after network partitions.</summary>
+
+Writes go to all replicas with hinted handoff for unreachable ones; periodically, replicas build **Merkle trees over key-hash ranges** and compare them top-down, streaming only ranges whose hashes differ (anti-entropy, as in Dynamo and Cassandra). Discuss leaf granularity, the cost of rebuilding trees, and resolving conflicts (last-writer-wins timestamps, vector clocks, CRDTs).
+</details>
+
+<details>
+<summary>4. Design a "nearby friends" feature.</summary>
+
+Clients report location every 30 seconds; store each user's latest location keyed by a geohash or S2 cell; for a query, look up the friend list, then fetch friends' locations (often simpler than a spatial query, since friend lists are small), or for "nearby people" query the user's cell and its neighbours. Use pub/sub per cell or per user for live updates, expire stale locations, and respect privacy settings.
+</details>
+
+<details>
+<summary>5. Detect when a large network splits into disconnected parts as links fail.</summary>
+
+Union-find cannot delete edges. Options: recompute connectivity periodically with BFS or union-find (fine for millions of edges), process a known failure sequence offline in reverse as additions, or use a dynamic connectivity structure. In practice, monitoring systems recompute from link-state data on change.
+</details>

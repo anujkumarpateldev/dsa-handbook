@@ -1,0 +1,112 @@
+---
+title: Segment trees
+description: Range queries with point updates in O(log n), the bottom-up array version, and lazy propagation for range updates.
+sidebar:
+  order: 2
+---
+
+import SegTreeViz from '~/components/SegTreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** build a segment tree for any associative operation, answer range queries and apply point updates in O(log n), add lazy propagation for range updates, and explain why a query touches only O(log n) nodes.
+
+## Concept
+
+Many problems ask, over and over, for some summary of a **range** of an array (its sum, minimum, maximum, GCD) while the array **changes**. The two naive answers each fail one half:
+
+| Approach | Range query | Point update |
+| --- | --- | --- |
+| Recompute over the range | O(n) | O(1) |
+| Prefix sums array | O(1) | O(n), every later prefix changes |
+| **Segment tree** | **O(log n)** | **O(log n)** |
+
+A **segment tree** is a binary tree over the array indexes. The root covers the whole array, each node splits its range into two halves for its children, and each leaf covers one element. Every node stores the summary of its range, computed from its two children.
+
+Any operation works as long as it is **associative**, (a ⊕ b) ⊕ c = a ⊕ (b ⊕ c), and has an identity for empty ranges: sum with 0, min with +∞, max with −∞, gcd with 0, matrix product with the identity matrix. It does not have to be commutative.
+
+### Query: whole, split or skip
+
+To answer a range query, start at the root. For each node:
+
+- **Skip** it if its range does not overlap the query: contribute the identity.
+- **Use it whole** if its range lies inside the query: contribute its stored value and stop.
+- **Split** otherwise: ask both children and combine.
+
+Try it below. Query a range and look at the colours: the answer comes from the few green nodes, and the orange nodes lie along at most two paths down from the root, one for each end of the range.
+
+<SegTreeViz values="5,8,6,3,2,7,2,6,4,1" />
+
+### Update: fix one path
+
+Setting a[i] changes the leaf for i and the summary of every node above it, and nothing else: one root-to-leaf path, O(log n) nodes.
+
+## Code
+
+The recursive version mirrors the description. Node v's children are 2v and 2v + 1, and an array of 4n entries is always enough:
+
+<JavaSource file="dsa/trees/specialised/SegmentTree.java" region="build" />
+
+<JavaSource file="dsa/trees/specialised/SegmentTree.java" region="query" />
+
+<JavaSource file="dsa/trees/specialised/SegmentTree.java" region="update" />
+
+### The bottom-up version
+
+Contest programmers usually write the iterative form: leaves at t[n … 2n − 1], node i's parent at i / 2. A query moves two pointers up from both ends of a half-open range, taking a node whenever the pointer is a right child (left end) or left child (right end). It needs only 2n entries, no recursion, and it works for any n, not just powers of two. Keeping separate left and right accumulators preserves the order, so non-commutative operations still work.
+
+<JavaSource file="dsa/trees/specialised/IterativeSegmentTree.java" region="iterative" />
+
+### Lazy propagation: range updates
+
+"Add 5 to every element in a[l … r]" would touch up to n leaves. **Lazy propagation** stops at the same O(log n) "whole" nodes a query would use: it updates their summaries directly (for a sum: add 5 × length) and leaves a note, `pending`, saying "my children still owe this". The note is **pushed** one level down only when a later operation needs to go below that node.
+
+<JavaSource file="dsa/trees/specialised/LazySegmentTree.java" region="lazy" />
+
+The tests run thousands of random point sets, range adds and range queries against a plain array, for sum, min and an order-sensitive operation.
+
+## Complexity and proof
+
+| Operation | Time | Space |
+| --- | --- | --- |
+| Build | O(n) | 2n − 1 nodes (4n array slots in the recursive layout) |
+| Point update | O(log n) | |
+| Range query | O(log n) | |
+| Range update with lazy propagation | O(log n) | another array of size 4n |
+
+<details>
+<summary>Why a query visits O(log n) nodes</summary>
+
+Claim: on each level of the tree, a query **splits** at most two nodes. A node is split only if its range overlaps the query but is not inside it, so it must contain the query's left end l or right end r on its boundary-crossing side. On one level, ranges are disjoint, so at most one node contains l and at most one contains r: at most two split nodes per level. Every visited node is the child of a split node, so at most four nodes are visited per level. With ⌈log₂ n⌉ + 1 levels, a query visits at most about 4 log₂ n nodes. Lazy updates visit the same nodes, plus O(1) pushes at each.
+</details>
+
+<details>
+<summary>Why 4n array slots are enough</summary>
+
+The tree's height is h = ⌈log₂ n⌉, and heap-style numbering uses indexes below 2<sup>h + 1</sup>. Since 2<sup>h</sup> < 2n, that is below 4n.
+</details>
+
+<Aside type="tip" title="Segment tree or Fenwick tree?">
+If you only need **prefix sums with point updates** (or anything invertible like sums and XOR), a [Fenwick tree](../03-fenwick-trees/) is shorter and faster. Reach for a segment tree when the operation is not invertible (min, max, gcd), when you need lazy range updates of different kinds, or when each node must store something richer, such as "maximum subarray sum in this range".
+</Aside>
+
+## In the real world
+
+- **Computational geometry:** the classic sweep-line solution for the area of a union of rectangles, and the [218. The Skyline Problem](https://leetcode.com/problems/the-skyline-problem/), keep a segment tree over the coordinates.
+- **Time-series and monitoring dashboards:** pre-aggregated trees of min, max and sum over time buckets answer "max over the last 6 hours" without scanning raw points; the same idea appears as pyramids of rollups in many TSDBs.
+- **Games and simulations:** range minimum queries over terrain heights or availability calendars.
+- **Competitive programming:** the most common "advanced" structure, with many variations (persistent, merge-sort tree, segment tree beats).
+
+## Practice
+
+- [307. Range Sum Query - Mutable](https://leetcode.com/problems/range-sum-query-mutable/)
+- [218. The Skyline Problem](https://leetcode.com/problems/the-skyline-problem/)
+- [715. Range Module](https://leetcode.com/problems/range-module/): range assign with lazy propagation, or an ordered map of intervals.
+- [732. My Calendar III](https://leetcode.com/problems/my-calendar-iii/): range add, global max.
+- [699. Falling Squares](https://leetcode.com/problems/falling-squares/): range max with range assign over compressed coordinates.
+
+## Interview angle
+
+- State the trade-off table first: prefix sums vs segment tree vs Fenwick tree, then pick.
+- When coordinates are huge (times, prices) but only n distinct values appear, **compress coordinates** to 0 … n − 1 first, or build the tree lazily with dynamically created nodes.
+- Be ready to write the recursive version from memory and to explain the "whole, split, skip" rule; mention that lazy propagation needs an update that composes (two adds make one add) and that can be applied to a summary without visiting the elements.

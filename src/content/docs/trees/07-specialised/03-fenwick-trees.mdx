@@ -1,0 +1,109 @@
+---
+title: Fenwick trees
+description: Binary indexed trees for prefix sums with point updates, the lowest-set-bit trick, range updates with two trees, and counting inversions.
+sidebar:
+  order: 3
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** implement a Fenwick tree in a dozen lines, explain what each array slot stores and why `i & -i` works, support range updates with two trees, and use a Fenwick tree to count smaller elements and inversions.
+
+## Concept
+
+A **Fenwick tree**, or **binary indexed tree** (Fenwick, 1994), does a subset of a segment tree's job: **prefix sums with point updates**, both in O(log n). It uses a single array of n + 1 numbers, no pointers, and two loops of three lines each. Its speed and brevity make it the default for counting problems.
+
+### What each slot stores
+
+Index the array from 1. Let **lowbit(i)** be the value of the lowest set bit of i: lowbit(12) = 4, because 12 = 1100₂. Then:
+
+> tree[i] = a[i − lowbit(i) + 1] + … + a[i], the sum of the lowbit(i) elements ending at i.
+
+| i | binary | lowbit(i) | tree[i] covers |
+| --- | --- | --- | --- |
+| 1 | 0001 | 1 | a[1] |
+| 2 | 0010 | 2 | a[1 … 2] |
+| 3 | 0011 | 1 | a[3] |
+| 4 | 0100 | 4 | a[1 … 4] |
+| 5 | 0101 | 1 | a[5] |
+| 6 | 0110 | 2 | a[5 … 6] |
+| 7 | 0111 | 1 | a[7] |
+| 8 | 1000 | 8 | a[1 … 8] |
+
+In two's complement, −i flips all bits of i and adds 1, so **i & −i** keeps exactly the lowest set bit. That one expression drives both operations:
+
+- **Prefix sum up to i:** add tree[i], then remove its block with i −= lowbit(i), and repeat until i = 0. For i = 7: tree[7] + tree[6] + tree[4] = a[7] + a[5 … 6] + a[1 … 4]. Each step clears one set bit, so at most log₂ n steps.
+- **Add to a[i]:** every slot whose block contains i must change. Those are i, then i + lowbit(i), and so on upward. For i = 5: slots 5, 6, 8. Each step moves the lowest set bit up, so again at most log₂ n steps.
+
+## Code
+
+The public API below is 0-indexed; the class shifts by one internally:
+
+<JavaSource file="dsa/trees/specialised/FenwickTree.java" region="fenwick" />
+
+The O(n) constructor works because each slot's block is contained in exactly one "next" block, at i + lowbit(i): pass each finished total up once instead of calling `add` n times.
+
+### Finding a position by prefix sum
+
+If all values are non-negative, prefix sums are sorted, so "the first index where the running total reaches t" can be found by binary search over `prefixSum`, in O(log² n). **Binary lifting** does it in O(log n): try steps of 2<sup>k</sup>, 2<sup>k−1</sup>, …, 1, taking a step whenever the block it covers keeps the total below t. This answers "find the k-th smallest element" in a Fenwick tree of counts, an order-statistic set in a few lines.
+
+<JavaSource file="dsa/trees/specialised/FenwickTree.java" region="lowerbound" />
+
+### Range update, range query
+
+With a **difference array** d (a[j] is the prefix sum of d up to j), "add v to a[l … r]" becomes two point updates: d[l] += v and d[r + 1] −= v. The prefix sum of a then expands to
+
+> a[0] + … + a[p − 1] = p · (d[0] + … + d[p − 1]) − (0·d[0] + 1·d[1] + … + (p − 1)·d[p − 1]),
+
+so two Fenwick trees, one over d[i] and one over i · d[i], give range add and range sum in O(log n):
+
+<JavaSource file="dsa/trees/specialised/RangeFenwick.java" region="rangefenwick" />
+
+### Counting smaller elements
+
+[315. Count of Smaller Numbers After Self](https://leetcode.com/problems/count-of-smaller-numbers-after-self/): scan from the right, keeping a Fenwick tree of **counts by value**. For each element, the number of already-seen values with a smaller rank is a prefix sum. Values can be large or negative, so first **compress** them to ranks 0 … m − 1. The same loop, summed, counts **inversions** in O(n log n).
+
+<JavaSource file="dsa/trees/specialised/CountSmaller.java" region="countsmaller" />
+
+## Complexity
+
+| Operation | Time |
+| --- | --- |
+| Build from an array | O(n) |
+| Point add | O(log n) |
+| Prefix or range sum | O(log n) |
+| Lower bound by prefix sum (non-negative values) | O(log n) |
+| Space | n + 1 numbers |
+
+<details>
+<summary>Why the update loop reaches exactly the right slots</summary>
+
+Slot j covers (j − lowbit(j), j]. It contains i exactly when j ≥ i and j − lowbit(j) < i. Starting from j = i, the next such j is found by adding lowbit(j): this clears the run of lowest set bits and carries into the next zero bit, giving the smallest larger index whose block reaches back past i. Repeating visits each covering slot once, and each step strictly increases the position of the lowest set bit, so there are at most ⌊log₂ n⌋ + 1 steps. The query loop is the mirror image: subtracting lowbit(i) jumps to the end of the block just before tree[i]'s block, so the blocks visited tile [1, i] exactly.
+</details>
+
+<Aside type="caution" title="Invertible operations only">
+A range sum is prefix(r + 1) − prefix(l), which needs subtraction. That works for sums and XOR but not for **min or max**: there is no way to "subtract" a minimum. Use a [segment tree](../02-segment-trees/) for those.
+</Aside>
+
+## In the real world
+
+- **Arithmetic coding and compression:** Fenwick's original paper was about maintaining cumulative symbol frequencies for adaptive arithmetic coders, exactly the "prefix sum plus lower bound" pair above.
+- **Ranking and leaderboards:** counts of scores in buckets give "how many players are ahead of me" as a prefix sum.
+- **Weighted random sampling:** with weights that change, lowerBound(random · total) samples an index in proportion to its weight in O(log n).
+- **Analytics:** 2D Fenwick trees answer rectangle sums over grids of counts.
+
+## Practice
+
+- [307. Range Sum Query - Mutable](https://leetcode.com/problems/range-sum-query-mutable/)
+- [315. Count of Smaller Numbers After Self](https://leetcode.com/problems/count-of-smaller-numbers-after-self/)
+- [327. Count of Range Sum](https://leetcode.com/problems/count-of-range-sum/): Fenwick over compressed prefix sums.
+- [493. Reverse Pairs](https://leetcode.com/problems/reverse-pairs/)
+- [1649. Create Sorted Array through Instructions](https://leetcode.com/problems/create-sorted-array-through-instructions/)
+- [308. Range Sum Query 2D - Mutable](https://leetcode.com/problems/range-sum-query-2d-mutable/): a 2D Fenwick tree.
+
+## Interview angle
+
+- Fenwick trees are a great answer when the interviewer wants **"count how many earlier elements are smaller/larger"**: say "coordinate compression plus a BIT" and write it in under five minutes.
+- Merge sort also counts inversions in O(n log n); know both, and mention that the Fenwick version handles a **stream** of insertions and queries, while merge sort needs the whole array.
+- If asked to explain `i & -i`, use the two's-complement argument above with a small example.

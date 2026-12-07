@@ -1,0 +1,314 @@
+---
+/**
+ * Interactive segment tree for range sums: query a range and see which nodes are used whole,
+ * which are split, and which are skipped; or set one element and see the path that is updated.
+ *
+ *   <SegTreeViz values="5,8,6,3,2,7,2,6" />
+ *
+ * Props
+ *   values   Comma-separated integers (1 to 16 of them).
+ *   caption  Optional caption.
+ */
+interface Props {
+  values?: string;
+  caption?: string;
+}
+const { values = '5,8,6,3,2,7,2,6', caption } = Astro.props;
+---
+
+<seg-tree-viz data-values={values} class="not-content">
+  <figure class="sg">
+    <form class="sg-form">
+      <label>
+        From index
+        <input class="sg-l" type="number" value="2" min="0" aria-label="Range start" />
+      </label>
+      <label>
+        To index
+        <input class="sg-r" type="number" value="6" min="0" aria-label="Range end" />
+      </label>
+      <button type="submit" data-op="query">Range sum</button>
+      <label>
+        Index
+        <input class="sg-i" type="number" value="3" min="0" aria-label="Index to set" />
+      </label>
+      <label>
+        Value
+        <input class="sg-v" type="number" value="10" aria-label="New value" />
+      </label>
+      <button type="button" data-op="set">Set</button>
+      <button type="button" data-op="random">Random array</button>
+    </form>
+    <p class="sg-msg" aria-live="polite"></p>
+    <div class="sg-canvas" role="img" aria-label="Segment tree diagram"></div>
+    <p class="sg-stats"></p>
+    {caption && <figcaption>{caption}</figcaption>}
+  </figure>
+</seg-tree-viz>
+
+<script>
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const W = 46;
+  const H = 40;
+  const GAP = 6;
+  const DY = 58;
+
+  function el<K extends keyof SVGElementTagNameMap>(tag: K, attrs: Record<string, string | number>) {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    return e;
+  }
+
+  class SegTreeViz extends HTMLElement {
+    a: number[] = [];
+    sum: number[] = [];
+    mark = new Map<number, string>();               // node -> 'whole' | 'split' | 'skip' | 'path'
+
+    connectedCallback() {
+      this.a = (this.dataset.values ?? '')
+        .split(',')
+        .map((s) => Number(s.trim()))
+        .filter((v) => Number.isFinite(v))
+        .slice(0, 16);
+      if (!this.a.length) this.a = [0];
+      const form = this.querySelector<HTMLFormElement>('.sg-form')!;
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.op('query');
+      });
+      form.querySelectorAll<HTMLButtonElement>('button[type=button]').forEach((b) =>
+        b.addEventListener('click', () => this.op(b.dataset.op!)),
+      );
+      this.rebuild();
+      this.render();
+    }
+
+    rebuild() {
+      this.sum = new Array(4 * this.a.length).fill(0);
+      const build = (v: number, lo: number, hi: number) => {
+        if (lo === hi) {
+          this.sum[v] = this.a[lo];
+          return;
+        }
+        const mid = (lo + hi) >> 1;
+        build(2 * v, lo, mid);
+        build(2 * v + 1, mid + 1, hi);
+        this.sum[v] = this.sum[2 * v] + this.sum[2 * v + 1];
+      };
+      build(1, 0, this.a.length - 1);
+    }
+
+    num(cls: string) {
+      return Number(this.querySelector<HTMLInputElement>(cls)!.value);
+    }
+
+    msg(text: string) {
+      this.querySelector('.sg-msg')!.textContent = text;
+    }
+
+    op(op: string) {
+      const n = this.a.length;
+      this.mark = new Map();
+      if (op === 'random') {
+        const len = 6 + Math.floor(Math.random() * 7);
+        this.a = Array.from({ length: len }, () => Math.floor(Math.random() * 10));
+        this.rebuild();
+        this.msg(`New array of ${len} values.`);
+      } else if (op === 'query') {
+        const l = this.num('.sg-l');
+        const r = this.num('.sg-r');
+        if (!Number.isInteger(l) || !Number.isInteger(r) || l < 0 || r >= n || l > r) {
+          this.msg(`Choose 0 ≤ from ≤ to ≤ ${n - 1}.`);
+          return;
+        }
+        let used = 0;
+        let visited = 0;
+        const q = (v: number, lo: number, hi: number): number => {
+          visited++;
+          if (r < lo || hi < l) {
+            this.mark.set(v, 'skip');
+            return 0;
+          }
+          if (l <= lo && hi <= r) {
+            this.mark.set(v, 'whole');
+            used++;
+            return this.sum[v];
+          }
+          this.mark.set(v, 'split');
+          const mid = (lo + hi) >> 1;
+          return q(2 * v, lo, mid) + q(2 * v + 1, mid + 1, hi);
+        };
+        const s = q(1, 0, n - 1);
+        this.msg(
+          `Sum of a[${l}..${r}] = ${s}. The answer is the sum of ${used} green node(s) that lie fully inside the range; ` +
+            `${visited} node(s) visited in total, out of ${2 * n - 1}.`,
+        );
+      } else if (op === 'set') {
+        const i = this.num('.sg-i');
+        const val = this.num('.sg-v');
+        if (!Number.isInteger(i) || i < 0 || i >= n || !Number.isFinite(val)) {
+          this.msg(`Choose an index from 0 to ${n - 1} and a number.`);
+          return;
+        }
+        this.a[i] = val;
+        let steps = 0;
+        const set = (v: number, lo: number, hi: number) => {
+          this.mark.set(v, 'path');
+          steps++;
+          if (lo === hi) {
+            this.sum[v] = val;
+            return;
+          }
+          const mid = (lo + hi) >> 1;
+          if (i <= mid) set(2 * v, lo, mid);
+          else set(2 * v + 1, mid + 1, hi);
+          this.sum[v] = this.sum[2 * v] + this.sum[2 * v + 1];
+        };
+        set(1, 0, n - 1);
+        this.msg(`Set a[${i}] = ${val}. Only the ${steps} node(s) on the path from that leaf to the root were recomputed.`);
+      }
+      this.render();
+    }
+
+    render() {
+      const n = this.a.length;
+      const canvas = this.querySelector<HTMLElement>('.sg-canvas')!;
+      canvas.replaceChildren();
+      const pos = new Map<number, { x: number; y: number; lo: number; hi: number }>();
+      let depth = 0;
+      const place = (v: number, lo: number, hi: number, d: number) => {
+        depth = Math.max(depth, d);
+        if (lo === hi) {
+          pos.set(v, { x: 4 + lo * (W + GAP), y: 4 + d * DY, lo, hi });
+          return;
+        }
+        const mid = (lo + hi) >> 1;
+        place(2 * v, lo, mid, d + 1);
+        place(2 * v + 1, mid + 1, hi, d + 1);
+        const x = (pos.get(2 * v)!.x + pos.get(2 * v + 1)!.x) / 2;
+        pos.set(v, { x, y: 4 + d * DY, lo, hi });
+      };
+      place(1, 0, n - 1, 0);
+      // Leaves of different depths are drawn on the bottom row so the array reads left to right.
+      for (const p of pos.values()) if (p.lo === p.hi) p.y = 4 + depth * DY;
+      const w = 8 + n * (W + GAP);
+      const h = 8 + depth * DY + H + 22;
+      const svg = el('svg', { viewBox: `0 0 ${w} ${h}`, width: w, height: h });
+      for (const [v, p] of pos) {
+        for (const c of [2 * v, 2 * v + 1]) {
+          const cp = pos.get(c);
+          if (!cp) continue;
+          svg.append(el('line', { x1: p.x + W / 2, y1: p.y + H, x2: cp.x + W / 2, y2: cp.y, class: 'sg-edge' }));
+        }
+      }
+      for (const [v, p] of pos) {
+        const g = el('g', { class: 'sg-node ' + (this.mark.get(v) ?? '') });
+        g.append(el('rect', { x: p.x, y: p.y, width: W, height: H, rx: 4 }));
+        const t = el('text', { x: p.x + W / 2, y: p.y + 17, 'text-anchor': 'middle', class: 'sg-sum' });
+        t.textContent = String(this.sum[v]);
+        const r = el('text', { x: p.x + W / 2, y: p.y + 32, 'text-anchor': 'middle', class: 'sg-range' });
+        r.textContent = p.lo === p.hi ? `[${p.lo}]` : `${p.lo}..${p.hi}`;
+        g.append(t, r);
+        svg.append(g);
+      }
+      canvas.append(svg);
+      this.querySelector('.sg-stats')!.textContent =
+        `Array: [${this.a.join(', ')}]. Each box shows a sum and the index range it covers. ` +
+        'Green: used whole. Orange: partly overlaps, so both children are asked. Grey: outside the range, skipped. White: never visited. Blue: recomputed by Set.';
+    }
+  }
+
+  customElements.define('seg-tree-viz', SegTreeViz);
+</script>
+<style>
+  .sg {
+    margin: 1.5rem 0;
+    padding: 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg-nav);
+  }
+  .sg-form {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    align-items: end;
+  }
+  .sg-form label {
+    display: flex;
+    flex-direction: column;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+  }
+  .sg-form input,
+  .sg-form select {
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.25rem;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    font-family: var(--sl-font-mono);
+  }
+  .sg-form input {
+    width: 4.5rem;
+  }
+  .sg-form button {
+    padding: 0.35rem 0.7rem;
+    border-radius: 0.25rem;
+    border: 1px solid var(--sl-color-accent);
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+    cursor: pointer;
+  }
+  .sg-msg {
+    min-height: 1.5em;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+    margin: 0.5rem 0;
+  }
+  .sg-canvas {
+    overflow-x: auto;
+    text-align: center;
+  }
+  .sg-canvas :global(.sg-edge) {
+    stroke: var(--sl-color-gray-4);
+    stroke-width: 1.5;
+  }
+  .sg-canvas :global(.sg-node rect) {
+    fill: var(--sl-color-bg);
+    stroke: var(--sl-color-gray-3);
+    stroke-width: 1.5;
+  }
+  .sg-canvas :global(.sg-node.whole rect) {
+    fill: var(--sl-color-green-low);
+    stroke: var(--sl-color-green);
+    stroke-width: 2.5;
+  }
+  .sg-canvas :global(.sg-node.split rect) {
+    fill: var(--sl-color-orange-low);
+    stroke: var(--sl-color-orange);
+    stroke-width: 2;
+  }
+  .sg-canvas :global(.sg-node.skip) {
+    opacity: 0.45;
+  }
+  .sg-canvas :global(.sg-node.path rect) {
+    fill: var(--sl-color-blue-low);
+    stroke: var(--sl-color-blue);
+    stroke-width: 2.5;
+  }
+  .sg-canvas :global(.sg-sum) {
+    fill: var(--sl-color-white);
+    font: 700 12px var(--sl-font-mono);
+  }
+  .sg-canvas :global(.sg-range) {
+    fill: var(--sl-color-gray-3);
+    font: 500 9px var(--sl-font-mono);
+  }
+  .sg-stats,
+  figcaption {
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+    margin-top: 0.5rem;
+  }
+</style>

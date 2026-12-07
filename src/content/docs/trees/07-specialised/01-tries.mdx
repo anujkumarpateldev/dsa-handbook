@@ -1,0 +1,121 @@
+---
+title: Tries
+description: Prefix trees for autocomplete, spell checking and IP routing; compressed radix tries; and the binary trie behind maximum-XOR problems.
+sidebar:
+  order: 1
+---
+
+import TrieViz from '~/components/TrieViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** implement a trie with insert, search, prefix counting, delete and autocomplete; explain when a compressed (radix) trie is worth it; and recognise trie-shaped interview problems, including bitwise ones.
+
+## Concept
+
+A **trie** (from re*trie*val, usually pronounced "try") stores a set of strings by their characters. Each edge is labelled with one character, so each node stands for the **prefix** spelled by the path from the root to it. A node is **marked as an end** when that prefix is itself a stored word.
+
+Two consequences make tries useful:
+
+1. **Cost depends on the word, not on the set.** Looking up a word of length L follows L edges, whether the trie holds ten words or ten million. A balanced BST of strings needs O(log n) comparisons, and each comparison may itself read up to L characters.
+2. **All words with a given prefix sit in one subtree.** Autocomplete is "walk down the prefix, then list the subtree". Counting words with a prefix is O(L) if each node keeps a counter of how many words pass through it.
+
+Try it: insert words, search a prefix, and ask for completions. Notice how *car*, *card* and *care* share the nodes for c, a and r.
+
+<TrieViz words="car,card,care,cat,dog,do" />
+
+### Storing the children
+
+The main design choice is how a node finds its child for a character:
+
+| Child storage | Lookup | Memory per node | Good for |
+| --- | --- | --- | --- |
+| Array of 26 (or 256) pointers | O(1) | Fixed and large | Small alphabets, contest code |
+| Hash map | O(1) expected | Proportional to children | Unicode, sparse tries |
+| Sorted array or tree map | O(log σ) | Proportional to children | Ordered iteration, compact storage |
+
+### Compressed (radix) tries
+
+A plain trie storing long words with few shared prefixes is mostly **chains of single-child nodes**: wasted memory and pointer chasing. A **radix trie** (also called a Patricia trie or compact trie) merges each chain into a single edge labelled with a string. Every inner node then has at least two children or marks a word end, so a radix trie over n words has **at most 2n nodes**, whatever the word lengths.
+
+Insert into a radix trie may **split an edge**: inserting *romulus* where an edge says *roman* creates a new node after *rom* with two children, *an…* and *ulus*.
+
+## Code
+
+### A plain trie
+
+<JavaSource file="dsa/trees/specialised/Trie.java" region="node" />
+
+Insert walks the word and creates missing nodes. Each node's `pass` counter records how many stored words go through it:
+
+<JavaSource file="dsa/trees/specialised/Trie.java" region="insert" />
+
+<JavaSource file="dsa/trees/specialised/Trie.java" region="search" />
+
+Delete decrements the counters on the way down. The first node whose counter reaches zero is used by no other word, so its whole branch is cut off at once:
+
+<JavaSource file="dsa/trees/specialised/Trie.java" region="delete" />
+
+Autocomplete is a pre-order DFS of the prefix's subtree. Visiting children in alphabetical order returns words in sorted order, which is why a trie is also a way to **sort strings** in O(total length):
+
+<JavaSource file="dsa/trees/specialised/Trie.java" region="complete" />
+
+The tests compare every operation with a `TreeSet` of strings over thousands of random operations, and check that after any sequence of inserts and deletes the trie has exactly one node per distinct prefix, so pruning never leaks or over-deletes.
+
+### A radix trie
+
+<JavaSource file="dsa/trees/specialised/RadixTrie.java" region="radix" />
+
+### A binary trie for XOR problems
+
+Store numbers as 31-bit strings, most significant bit first. To maximise v XOR w over stored w, walk down from the top bit and **prefer the opposite bit** at each level: a 1 in a higher bit beats any combination of lower bits. This solves [421. Maximum XOR of Two Numbers in an Array](https://leetcode.com/problems/maximum-xor-of-two-numbers-in-an-array/) in O(31 n).
+
+<JavaSource file="dsa/trees/specialised/XorTrie.java" region="xor" />
+
+### Word Search II
+
+[212. Word Search II](https://leetcode.com/problems/word-search-ii/) asks which dictionary words appear in a letter grid. Searching for each word separately repeats the same grid walks. Put all words in **one trie**, DFS the grid once from each cell, and walk the trie in step: the moment the current path is not a prefix of any word, stop.
+
+<JavaSource file="dsa/trees/specialised/WordSearch.java" region="wordsearch" />
+
+## Complexity
+
+| Operation | Plain trie (array children) | Radix trie |
+| --- | --- | --- |
+| Insert, search, delete | O(L) | O(L) |
+| Count words with prefix | O(L) with pass counters | O(L) with counters |
+| List k completions | O(L + size of the visited subtree) | Same |
+| Nodes | Up to total length of all words + 1 | At most 2n |
+| Memory per node | σ pointers | Proportional to children |
+
+<details>
+<summary>Why a radix trie has at most 2n nodes</summary>
+
+In a radix trie every node is a word end, has at least two children, or both (single-child non-end nodes are exactly what compression removes; the root is the only exception). Count leaves: every leaf is a word end, so there are at most n leaves. A rooted tree in which every inner node has at least two children has fewer inner nodes than leaves; inner nodes with one child must be word ends, at most n of those. Together, at most 2n nodes plus the root, independent of word length.
+</details>
+
+<Aside type="tip" title="Trie or hash set?">
+For "is this exact word present?", a hash set is simpler and usually faster. Choose a trie when you need **prefix** operations: autocomplete, counting by prefix, longest-prefix match, or pruning a search as soon as a prefix fails.
+</Aside>
+
+## In the real world
+
+- **IP routing.** A router forwards a packet using the **longest matching prefix** of its destination address in the routing table. Linux uses an LC-trie (level-compressed trie) for IPv4 routes; hardware routers use multibit tries and TCAMs.
+- **Autocomplete and spell checking.** Search boxes and keyboards keep prefix trees (often with top-k results cached at each node) and ternary search trees; Lucene stores its term dictionary in a finite-state transducer, a trie that also shares suffixes.
+- **Key-value stores.** Redis's radix tree (`rax`) stores the entries of Redis Streams. Ethereum stores account state in a Merkle Patricia trie, a radix trie combined with the [Merkle hashing](../06-merkle-trees/) of a later lesson.
+- **HTTP routers.** Web frameworks such as Go's httprouter match URL paths with a radix tree.
+
+## Practice
+
+- [208. Implement Trie (Prefix Tree)](https://leetcode.com/problems/implement-trie-prefix-tree/)
+- [211. Design Add and Search Words Data Structure](https://leetcode.com/problems/design-add-and-search-words-data-structure/): `.` matches any letter, so branch into all children there.
+- [212. Word Search II](https://leetcode.com/problems/word-search-ii/)
+- [421. Maximum XOR of Two Numbers in an Array](https://leetcode.com/problems/maximum-xor-of-two-numbers-in-an-array/)
+- [648. Replace Words](https://leetcode.com/problems/replace-words/): shortest root prefix for each word.
+- [1268. Search Suggestions System](https://leetcode.com/problems/search-suggestions-system/)
+
+## Interview angle
+
+- *"Design autocomplete for a search box."* A trie over popular queries, with the **top k completions cached at each node** so a keystroke costs O(prefix length) instead of a subtree walk; rebuild offline from query logs, shard by prefix, and serve from memory. Discuss ranking, personalisation and how often to rebuild.
+- *"Why not a hash map of prefixes?"* It works for small vocabularies, but stores every prefix of every word separately, which is the trie's sharing undone.
+- Watch for the **binary trie** hidden in XOR problems, and for **tries plus DFS** when many words are searched at once.
