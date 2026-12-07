@@ -1,0 +1,90 @@
+---
+title: Design questions where trees matter
+description: Seven system design questions whose core decision is a tree structure, with the structure, the numbers to estimate, and the trade-offs a principal engineer is expected to raise.
+sidebar:
+  order: 10
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** recognise when a system design question hinges on a tree, pick the structure with a reason, estimate its size and cost, and discuss the alternatives and failure modes at the depth expected of senior and principal engineers.
+
+In design interviews the data structure is rarely the whole answer, but choosing it well, with numbers, is often what separates a strong answer from a generic one. Each question below gives: the core structure, the estimates to do out loud, the design, and the follow-ups. Each links to the lesson where the structure is explained.
+
+<Aside type="tip" title="A structure for each answer">
+Requirements and scale → API → data model and **the key data structure** (with a back-of-the-envelope estimate) → read and write paths → scaling (sharding, replication, caching) → failure modes → trade-offs you chose not to make. The [math cheat sheet](../../../reference/math/) has the constants.
+</Aside>
+
+## 1. Typeahead and autocomplete
+
+**Core structure:** a [trie](../../07-specialised/01-tries/) of popular queries with the **top k completions cached at every node**.
+
+**Estimate:** 10 million distinct popular queries, average 20 characters. A plain trie has at most 200 million nodes but in practice far fewer, because prefixes are shared; a radix trie has at most 2 × 10⁷ nodes. With top-10 lists stored as 4-byte query IDs, that is roughly 40 bytes per node of lists plus structure: a few GB, which fits in memory on a handful of servers, replicated.
+
+**Design:** an offline pipeline aggregates query logs (hourly or daily), scores queries (frequency with time decay), builds the trie and its top-k lists, serialises it, and pushes it to serving nodes. Serving is an in-memory lookup of the prefix's node: O(prefix length). Shard by prefix range, with hot prefixes (one or two letters) replicated more widely. Browsers and CDNs cache the responses for short prefixes.
+
+**Follow-ups:** trending queries (a small, frequently rebuilt trie merged at query time); personalisation (merge with a per-user list); typo tolerance (edit-distance search over the trie, or n-gram indexes); removing offensive queries (a blocklist applied at build time).
+
+## 2. Leaderboard with rank queries
+
+**Core structure:** an ordered structure with **rank**: an [order-statistic tree](../../03-bst/05-order-statistics/), a [skip list](../../04-balanced/06-skip-lists/) with span counts (Redis sorted sets), or a [Fenwick tree](../../07-specialised/03-fenwick-trees/) of counts per score when scores are bounded integers.
+
+**Estimate:** 100 million players, 10,000 score updates per second, 50,000 rank reads per second. A Redis sorted set uses roughly 100 bytes per member, about 10 GB: one large instance or a few shards.
+
+**Design:** for exact global rank, a sorted set with ZADD and ZREVRANK, O(log n) each. For more scale, shard by score range, keep a small table of counts per shard, and compute rank = players in higher shards + rank within the shard. Top-100 pages are cached.
+
+**Follow-ups:** ties (rank by score, then by time reached); time-windowed boards (one structure per window, or expire entries); approximate percentiles for the long tail (histograms) while keeping exact ranks for the top.
+
+## 3. Key-value store or database storage engine
+
+**Core structure:** a [B+ tree](../../06-disk-trees/03-b-plus-trees/) for read-heavy workloads with range scans, an [LSM tree](../../06-disk-trees/04-lsm-trees/) for write-heavy ones.
+
+**Estimate:** 1 TB of 1 KB values is 10⁹ keys. A B+ tree with fan-out about 500 has 4 levels; internal levels are a few GB and stay cached, so a point read is about one disk read. An LSM tree with leveled compaction and 10 bits per key of Bloom filters (about 1.2 GB) also reads about one data block per lookup, while turning random writes into sequential ones, at a write amplification of roughly 10 to 30.
+
+**Design:** write-ahead log, memtable, SSTables, compaction and Bloom filters for LSM; buffer pool, page splits and the write-ahead log for B+ trees. Partition by key range for range scans or by hash for even load, replicate with a consensus protocol, and keep a [Merkle tree](../../07-specialised/06-merkle-trees/) per range for repair.
+
+**Follow-ups:** the read/write/space amplification trade-off ([Module 6](../../06-disk-trees/05-tradeoffs/)); compaction stalls; deletes and tombstones; secondary indexes.
+
+## 4. Nearby drivers or places
+
+**Core structure:** a [spatial index](../../07-specialised/05-spatial-trees/): geohash or S2/H3 cells (a quadtree flattened into key prefixes) in a key-value store, or an in-memory quadtree or k-d tree per region; R-trees (PostGIS) for static places with shapes.
+
+**Estimate:** 1 million active drivers updating every 4 seconds is 250,000 writes per second; each update is small (ID, cell, coordinates, timestamp). Riders query a few cells around them.
+
+**Design:** drivers write their latest location into the cell bucket in memory (sharded by cell, with replicas); a query reads the rider's cell and neighbours, filters by exact distance, ranks by estimated arrival time. Old locations expire. Dense city centres use smaller cells; sparse areas widen the search ring.
+
+**Follow-ups:** hot cells (split adaptively, a quadtree property); cross-shard queries at cell boundaries; consistency (a driver briefly in two cells is fine); routing distance vs straight-line distance.
+
+## 5. File sync between devices (Dropbox-style)
+
+**Core structure:** a [Merkle tree](../../07-specialised/06-merkle-trees/) (or Merkle DAG) over directories and content-defined chunks.
+
+**Estimate:** a user with 500,000 files. Comparing directory hashes top-down finds the changed files after a few hundred hash comparisons instead of listing everything. Chunking files at content-defined boundaries means editing a large file re-uploads only the changed chunks.
+
+**Design:** each chunk is stored once, named by its hash (deduplication across users and versions); each file is a list of chunk hashes; each directory hashes its entries. Clients and the server exchange root hashes, then descend into differing directories. Conflicts become two versions with a conflict marker.
+
+**Follow-ups:** privacy (per-user encryption breaks cross-user deduplication); rename detection (same content hash); very large directories (a B-tree of entries per directory).
+
+## 6. Rate limiter or scheduler with deadlines
+
+**Core structure:** a [min-heap](../../05-heaps/01-binary-heap/) of next-run times, or a **hierarchical timing wheel** when there are millions of timers.
+
+**Estimate:** 10 million pending timers. A binary heap costs O(log n), about 23 comparisons, per insert or pop; a timing wheel is O(1) per operation with buckets per tick, which is why Kafka and Netty use wheels for request timeouts.
+
+**Design:** per-node heap or wheel; durable jobs stored in a database table indexed by (run_at), polled in batches with leases so a crashed worker's jobs are retried; idempotent handlers.
+
+**Follow-ups:** cancelling timers (lazy deletion in heaps, an [indexed heap](../../05-heaps/03-dary-and-indexed-heaps/) for decrease-key); clock skew; fairness between tenants (one heap per tenant plus a heap of tenants).
+
+## 7. Hierarchical data in a relational database
+
+**Core structure:** a tree stored in tables: adjacency list, materialised path, nested sets ([Euler tour numbering](../../02-traversals/06-euler-tour/)) or a closure table.
+
+**Estimate:** a product catalogue of 100,000 categories, read 10,000 times per second, edited a few times per hour: optimise reads.
+
+**Design:** adjacency list (parent_id) plus recursive CTEs is simplest; materialised paths (`/1/4/9/`) with a prefix index make "everything under X" a range scan; nested sets make subtree queries a range on (lft, rgt) but inserts renumber many rows; closure tables store every ancestor–descendant pair (O(n · depth) rows) and make most queries a join. With rare writes and frequent subtree reads, materialised paths or nested sets win.
+
+**Follow-ups:** moving a subtree (cheap in adjacency lists, costly in nested sets and paths); depth limits; caching the whole tree in the application.
+
+## Practice: say it in five minutes
+
+For each question, practise a five-minute version aloud: requirements, the core structure and why, one estimate, the main trade-off. Then a 35-minute version with the full structure above. The [Module 7 practice](../../07-specialised/09-practice/) and [Module 6 practice](../../06-disk-trees/06-practice/) pages have more design questions with answers.

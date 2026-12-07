@@ -1,0 +1,95 @@
+---
+title: "Pattern: collect information up"
+description: Post-order DFS that returns a summary of each subtree, the "return one thing, update another" trick behind diameter and maximum path sum, and flow arguments on edges.
+sidebar:
+  order: 3
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** solve problems where each subtree must report something to its parent, separate what a function **returns** from the answer it **records**, handle paths that bend at a node, and reason about edges by what flows across them.
+
+## Recognise it
+
+- The answer for a node depends on its **subtrees**: height, size, sum, balanced or not, is it a BST.
+- The question asks about **any path** between two nodes (not only downward): such a path goes up to some highest node and bends there.
+- The question asks for a **minimum number of moves** of things along edges.
+
+## Template
+
+```java
+// Returns: <the summary a PARENT needs>. Updates best with <the answer, considered at x>.
+Summary dfs(TreeNode x) {
+    if (x == null) return EMPTY;
+    Summary l = dfs(x.left), r = dfs(x.right);  // children first: post-order
+    best = better(best, answerAt(x, l, r));     // e.g. a path that bends at x
+    return combine(x, l, r);                    // e.g. extend only ONE arm upward
+}
+```
+
+The key insight is that **what you return is often not the answer**. A path that bends at x uses both of x's arms, but x's parent can only extend one of them, so the function returns the best single arm and records the bending path in a separate variable.
+
+## Worked problems
+
+### Diameter (543)
+
+The longest path between any two nodes bends at some highest node x and uses x's deepest left and deepest right arms. Every node is a candidate, and each candidate is computed from the children's heights.
+
+<JavaSource file="dsa/trees/patterns/BottomUp.java" region="diameter" />
+
+The same shape solves [124. Binary Tree Maximum Path Sum](https://leetcode.com/problems/binary-tree-maximum-path-sum/), with one change: an arm with a negative sum is dropped (use max(0, arm)). It is in [Module 2](../../02-traversals/07-practice/).
+
+### Longest univalue path (687)
+
+An arm continues through a child only if the child has the same value; otherwise it restarts at length 0.
+
+<JavaSource file="dsa/trees/patterns/BottomUp.java" region="univalue" />
+
+### Longest zigzag (1372)
+
+Return **two** values: the longest zigzag starting at x going left first, and going right first. Going left first means the child must then go right first, and so on.
+
+<JavaSource file="dsa/trees/patterns/BottomUp.java" region="zigzag" />
+
+### Distribute coins (979)
+
+A flow argument. Look at the edge between x and its parent: everything below it has some **excess** = coins − nodes. Exactly |excess| coins must cross that edge (up if positive, down if negative), and moves on different edges are independent, so the minimum number of moves is the sum of |excess| over all edges. Each subtree returns its excess.
+
+<JavaSource file="dsa/trees/patterns/BottomUp.java" region="coins" />
+
+### Tilt (563)
+
+Return the subtree sum, record the difference between the children's sums:
+
+<JavaSource file="dsa/trees/patterns/BottomUp.java" region="tilt" />
+
+The tests compare diameter and univalue path with an all-pairs brute force, zigzag with a walk from every node in both directions, and coins with the per-edge flow formula, on random trees.
+
+## Complexity and correctness
+
+All are O(n) time and O(h) space. Correctness follows by **induction on the subtree**: if the calls on the children return what the contract says, the combine step makes x's return value correct; and every path is considered exactly once, at its highest node.
+
+<Aside type="caution" title="Global state in Java">
+Recording "best" needs a field, a one-element array (as here), or a small result object. A static field is a bug magnet: it keeps its value between test cases on LeetCode and between calls in real code. Reset it, or avoid it.
+</Aside>
+
+## Practice
+
+| Problem | Returns | Records |
+| --- | --- | --- |
+| [104. Maximum Depth](https://leetcode.com/problems/maximum-depth-of-binary-tree/) | Height | n/a |
+| [110. Balanced Binary Tree](https://leetcode.com/problems/balanced-binary-tree/) | Height, or −1 if unbalanced | n/a |
+| [543. Diameter of Binary Tree](https://leetcode.com/problems/diameter-of-binary-tree/) | Height | Longest bend |
+| [124. Binary Tree Maximum Path Sum](https://leetcode.com/problems/binary-tree-maximum-path-sum/) | Best non-negative arm | Best bend |
+| [687. Longest Univalue Path](https://leetcode.com/problems/longest-univalue-path/) | Same-value arm | Best bend |
+| [1372. Longest ZigZag Path](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) | Two arms | Best |
+| [979. Distribute Coins](https://leetcode.com/problems/distribute-coins-in-binary-tree/) | Excess | Moves |
+| [563. Binary Tree Tilt](https://leetcode.com/problems/binary-tree-tilt/) | Sum | Tilt |
+| [1339. Maximum Product of Splitted Binary Tree](https://leetcode.com/problems/maximum-product-of-splitted-binary-tree/) | Sum | Best product (two passes) |
+
+## Interview angle
+
+- Say the contract out loud: "this returns the longest single arm; the answer is the longest bend, recorded separately". It prevents the most common bug, returning l + r + 1 to the parent.
+- *Follow-up: "Return the path itself, not its length."* Return the arm's node list (or the deepest node) along with its length, or record the bending node and rebuild the two arms afterwards.
+- *Follow-up: "The tree is a general (n-ary) tree."* Keep the **top two** arms among all children ([2246](../04-tree-dp/) shows this).

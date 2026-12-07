@@ -12,9 +12,11 @@ description: What is written, what is next, and what is planned.
 | 3. Binary search trees: search, insert, delete, successor, validation, order statistics, average case, TreeMap | ✅ Written |
 | 4. Balanced trees: rotations, AVL, red-black, treap, splay, skip lists, choosing | ✅ Written |
 | 5. Heaps and priority queues: binary heap, heapify, d-ary and indexed heaps, mergeable heaps, patterns | ✅ Written |
-| 6. Disk-based trees: B-tree, B+ tree, LSM tree | Written |
-| 7. Specialised trees: trie, segment, Fenwick, interval, quadtree, R-tree, Merkle, union-find, suffix | Written |
-| 8. Interview patterns: about 60 problems and design questions | Outlined |
+| 6. Disk-based trees: memory hierarchy, B-tree, B+ tree, LSM tree, trade-offs | ✅ Written |
+| 7. Specialised trees: trie, segment, Fenwick, interval, k-d tree, quadtree, R-tree, Merkle, union-find, suffix array | ✅ Written |
+| 8. Interview patterns: ten patterns, 67 indexed problems, seven design questions, a four-week plan | ✅ Written |
+
+The Trees course is complete. Corrections and better explanations are always welcome.
 
 ## Later topics
 

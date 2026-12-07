@@ -1,0 +1,101 @@
+---
+title: "Pattern: the tree as a graph"
+description: Parent maps and BFS for distances from any node, two-BFS diameter, centres by leaf peeling, and rerooting to compute an answer for every root in O(n).
+sidebar:
+  order: 9
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** convert a rooted tree into an undirected graph when paths may go upward, find all nodes at a given distance, compute the diameter and the centres of a general tree, and use rerooting to get an answer for every possible root in O(n).
+
+## Recognise it
+
+- Distances or spreading **from a node that is not the root** (infection, fire, signal).
+- The tree is given as an **edge list** with no root, or the question asks about **every node as root**.
+- Paths that may go **up and then down**, and the answer needs more than one path.
+
+A tree is a connected graph with n − 1 edges and no cycles. Between any two nodes there is **exactly one** simple path, so BFS distances are tree distances and no visited-set subtleties arise beyond not walking back to the parent.
+
+## Distances from any node
+
+### All nodes at distance k (863)
+
+Record each node's parent in one pass, then BFS from the target in three directions: left, right and up.
+
+<JavaSource file="dsa/trees/patterns/TreeAsGraph.java" region="distanceK" />
+
+### Time to infect the tree (2385)
+
+The time is the **eccentricity** of the start node: the distance to the farthest node. Build an adjacency list and run one BFS.
+
+<JavaSource file="dsa/trees/patterns/TreeAsGraph.java" region="infection" />
+
+## Diameter and centres of a general tree
+
+### Two BFS passes (1245)
+
+BFS from any node; the farthest node u is an end of some longest path. BFS from u; the farthest distance is the diameter.
+
+<JavaSource file="dsa/trees/patterns/TreeAsGraph.java" region="diameter" />
+
+<details>
+<summary>Why the farthest node from any start is an end of a diameter</summary>
+
+Let P be a longest path, from a to b, let s be the start and u the node BFS finds farthest from s. Let m be the node of P closest to s and p the node of P closest to u, and name the ends so that p lies on the part of P between m and a.
+
+- Because u is farthest from s, d(s, u) ≥ d(s, a) = d(s, m) + d(m, p) + d(p, a).
+- By the triangle inequality, d(s, u) ≤ d(s, m) + d(m, p) + d(p, u).
+
+Together: d(p, u) ≥ d(p, a). The path from u to b goes from u to p and then along P to b, so d(u, b) = d(u, p) + d(p, b) ≥ d(a, p) + d(p, b) = d(a, b). So the path from u to b is also a longest path, and u is one of its ends.
+</details>
+
+### Minimum height trees (310)
+
+The roots that minimise height are the **centres**: the middle one or two nodes of any diameter. Find them by **peeling leaves** layer by layer, like a topological sort, until one or two nodes remain.
+
+<JavaSource file="dsa/trees/patterns/TreeAsGraph.java" region="minHeight" />
+
+## Rerooting: an answer for every root (834)
+
+For each node, find the sum of distances to all other nodes. Running BFS from every node is O(n²). **Rerooting** does it in O(n) with two passes:
+
+1. Root the tree at 0. In post-order, compute size[v] (nodes in v's subtree) and ans[0] = sum of all depths.
+2. In pre-order, move the root from a parent v to a child c. The size[c] nodes in c's subtree get **1 closer**; the other n − size[c] nodes get **1 farther**. So ans[c] = ans[v] − size[c] + (n − size[c]).
+
+<JavaSource file="dsa/trees/patterns/TreeAsGraph.java" region="reroot" />
+
+The code uses a BFS order instead of recursion, so a path of 200,000 nodes (a test case) does not overflow the stack. The tests compare all four general-tree methods against all-pairs distances on random trees.
+
+<Aside type="tip" title="The rerooting recipe">
+Any "for every node as root" question where the answer for a root combines its children's answers can usually be rerooted: (1) a bottom-up pass for subtree values at one root, (2) a top-down pass that adjusts the answer when moving the root across one edge. Problems: 834, 310 (heights), 2581 (count roots where guesses hold), 2858 (edge reversals).
+</Aside>
+
+## Complexity
+
+| Problem | Time | Space |
+| --- | --- | --- |
+| 863, 2385 | O(n) | O(n) for the parent map or adjacency |
+| 1245 two-BFS diameter | O(n) | O(n) |
+| 310 leaf peeling | O(n) | O(n) |
+| 834 rerooting | O(n) | O(n) |
+
+## Practice
+
+| Problem | Technique |
+| --- | --- |
+| [863. All Nodes Distance K](https://leetcode.com/problems/all-nodes-distance-k-in-binary-tree/) | Parent map + BFS |
+| [2385. Time for Tree to Be Infected](https://leetcode.com/problems/amount-of-time-for-binary-tree-to-be-infected/) | Eccentricity |
+| [1245. Tree Diameter](https://leetcode.com/problems/tree-diameter/) | Two BFS |
+| [310. Minimum Height Trees](https://leetcode.com/problems/minimum-height-trees/) | Leaf peeling |
+| [834. Sum of Distances in Tree](https://leetcode.com/problems/sum-of-distances-in-tree/) | Rerooting |
+| [2581. Count Number of Possible Root Nodes](https://leetcode.com/problems/count-number-of-possible-root-nodes/) | Rerooting |
+| [2858. Minimum Edge Reversals So Every Node Is Reachable](https://leetcode.com/problems/minimum-edge-reversals-so-every-node-is-reachable/) | Rerooting |
+| [261. Graph Valid Tree](https://leetcode.com/problems/graph-valid-tree/) | n − 1 edges and connected (union-find) |
+
+## Interview angle
+
+- State the tree facts you rely on: n − 1 edges, exactly one path between any two nodes, so BFS distance = path length and the parent check replaces a visited set.
+- *"Place a server in a tree-shaped network to minimise the worst-case latency."* The centre, from leaf peeling. *"To minimise total latency?"* The node with the smallest sum of distances (a **centroid** for unit weights), from rerooting.
+- Trees as graphs show up in **network topology** (spanning trees in Ethernet's STP), **service dependency trees**, and **phylogenetic trees** in biology, where all-pairs distances matter.

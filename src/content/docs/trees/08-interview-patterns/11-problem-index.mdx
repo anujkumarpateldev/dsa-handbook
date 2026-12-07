@@ -1,0 +1,143 @@
+---
+title: Problem index and study plan
+description: About 60 tree problems grouped by pattern, with difficulty, the key idea and the lesson that covers each, plus a four-week plan and a checklist for the week before interviews.
+sidebar:
+  order: 11
+  badge:
+    text: Practice
+    variant: tip
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+This page is the course's checklist. Each problem names its **pattern** and **key idea** and links to the lesson that explains it. Difficulty is LeetCode's (E, M, H). Problems marked ★ are the ones most worth doing first: they appear often and each teaches a technique the others reuse.
+
+<Aside type="tip" title="How to use this list">
+Before writing code, say the pattern and the one-sentence recursion contract (see [How to solve a tree problem](../01-approach/)). Time yourself: 15 minutes for E, 25 for M, 40 for H, including tests. If you run over, read the lesson, then redo the problem from scratch two days later.
+</Aside>
+
+## Traversals and level order
+
+| # | Problem | Diff. | Key idea | Lesson |
+| --- | --- | --- | --- | --- |
+| ★ | [94. Inorder Traversal](https://leetcode.com/problems/binary-tree-inorder-traversal/) | E | Iterative with a stack; Morris for O(1) | [Iterative DFS](../../02-traversals/02-iterative-dfs/) |
+| | [145. Postorder Traversal](https://leetcode.com/problems/binary-tree-postorder-traversal/) | E | Two stacks or reversed pre-order | [Iterative DFS](../../02-traversals/02-iterative-dfs/) |
+| ★ | [102. Level Order Traversal](https://leetcode.com/problems/binary-tree-level-order-traversal/) | M | Level size before each pass | [Level order](../05-level-order/) |
+| | [103. Zigzag Level Order](https://leetcode.com/problems/binary-tree-zigzag-level-order-traversal/) | M | Reverse alternate levels | [Breadth-first](../../02-traversals/03-breadth-first/) |
+| ★ | [199. Right Side View](https://leetcode.com/problems/binary-tree-right-side-view/) | M | Last node per level | [Breadth-first](../../02-traversals/03-breadth-first/) |
+| | [515. Largest Value in Each Row](https://leetcode.com/problems/find-largest-value-in-each-tree-row/) | M | Per-level max | [Level order](../05-level-order/) |
+| | [662. Maximum Width](https://leetcode.com/problems/maximum-width-of-binary-tree/) | M | Heap indexes, renormalised | [Breadth-first](../../02-traversals/03-breadth-first/) |
+| | [1302. Deepest Leaves Sum](https://leetcode.com/problems/deepest-leaves-sum/) | M | Last level's sum | [Level order](../05-level-order/) |
+| | [117. Next Right Pointers II](https://leetcode.com/problems/populating-next-right-pointers-in-each-node-ii/) | M | Use the linked level as the queue | [Level order](../05-level-order/) |
+| | [314. Vertical Order Traversal](https://leetcode.com/problems/binary-tree-vertical-order-traversal/) | M | BFS with column numbers | [Breadth-first](../../02-traversals/03-breadth-first/) |
+
+## Pass information down
+
+| # | Problem | Diff. | Key idea | Lesson |
+| --- | --- | --- | --- | --- |
+| ★ | [112. Path Sum](https://leetcode.com/problems/path-sum/) | E | Remaining sum, check at leaves | [Top-down](../02-top-down/) |
+| | [113. Path Sum II](https://leetcode.com/problems/path-sum-ii/) | M | Backtracking with one path list | [Top-down](../02-top-down/) |
+| | [129. Sum Root to Leaf Numbers](https://leetcode.com/problems/sum-root-to-leaf-numbers/) | M | Number so far | [Top-down](../02-top-down/) |
+| | [1448. Count Good Nodes](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) | M | Maximum so far | [Top-down](../02-top-down/) |
+| | [1026. Max Difference Node and Ancestor](https://leetcode.com/problems/maximum-difference-between-node-and-ancestor/) | M | Min and max so far | [Top-down](../02-top-down/) |
+| | [988. Smallest String From Leaf](https://leetcode.com/problems/smallest-string-starting-from-leaf/) | M | Compare whole strings at leaves | [Top-down](../02-top-down/) |
+| ★ | [437. Path Sum III](https://leetcode.com/problems/path-sum-iii/) | M | Prefix sums on the root path | [Top-down](../02-top-down/) |
+
+## Collect information up and tree DP
+
+| # | Problem | Diff. | Key idea | Lesson |
+| --- | --- | --- | --- | --- |
+| ★ | [104. Maximum Depth](https://leetcode.com/problems/maximum-depth-of-binary-tree/) | E | 1 + max of children | [Terminology](../../01-foundations/01-terminology/) |
+| ★ | [110. Balanced Binary Tree](https://leetcode.com/problems/balanced-binary-tree/) | E | Height or −1 | [Height and node math](../../01-foundations/02-height-and-node-math/) |
+| ★ | [543. Diameter](https://leetcode.com/problems/diameter-of-binary-tree/) | E | Return arm, record bend | [Bottom-up](../03-bottom-up/) |
+| ★ | [124. Maximum Path Sum](https://leetcode.com/problems/binary-tree-maximum-path-sum/) | H | Drop negative arms | [Module 2 practice](../../02-traversals/07-practice/) |
+| | [687. Longest Univalue Path](https://leetcode.com/problems/longest-univalue-path/) | M | Same-value arms | [Bottom-up](../03-bottom-up/) |
+| | [1372. Longest ZigZag Path](https://leetcode.com/problems/longest-zigzag-path-in-a-binary-tree/) | M | Two arms per node | [Bottom-up](../03-bottom-up/) |
+| | [979. Distribute Coins](https://leetcode.com/problems/distribute-coins-in-binary-tree/) | M | Excess flows over each edge | [Bottom-up](../03-bottom-up/) |
+| ★ | [337. House Robber III](https://leetcode.com/problems/house-robber-iii/) | M | Two states per node | [Tree DP](../04-tree-dp/) |
+| | [968. Binary Tree Cameras](https://leetcode.com/problems/binary-tree-cameras/) | H | Three states or greedy | [Tree DP](../04-tree-dp/) |
+| | [1373. Maximum Sum BST](https://leetcode.com/problems/maximum-sum-bst-in-binary-tree/) | H | Return (BST?, min, max, sum) | [Tree DP](../04-tree-dp/) |
+| | [2246. Longest Path, Different Adjacent](https://leetcode.com/problems/longest-path-with-different-adjacent-characters/) | H | Top two arms, iterative | [Tree DP](../04-tree-dp/) |
+
+## Binary search trees
+
+| # | Problem | Diff. | Key idea | Lesson |
+| --- | --- | --- | --- | --- |
+| ★ | [98. Validate BST](https://leetcode.com/problems/validate-binary-search-tree/) | M | Bounds, or sorted in-order | [Validation](../../03-bst/04-validation/) |
+| ★ | [230. Kth Smallest](https://leetcode.com/problems/kth-smallest-element-in-a-bst/) | M | In-order; sizes for the follow-up | [Order statistics](../../03-bst/05-order-statistics/) |
+| | [235. LCA of a BST](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-search-tree/) | M | First split point | [LCA](../08-lca/) |
+| ★ | [450. Delete Node in a BST](https://leetcode.com/problems/delete-node-in-a-bst/) | M | Successor replacement | [Insert and delete](../../03-bst/02-insert-and-delete/) |
+| | [173. BST Iterator](https://leetcode.com/problems/binary-search-tree-iterator/) | M | Stack of left spines | [Successor](../../03-bst/03-successor-and-predecessor/) |
+| | [538. Convert to Greater Tree](https://leetcode.com/problems/convert-bst-to-greater-tree/) | M | Reverse in-order | [BST patterns](../06-bst-patterns/) |
+| | [99. Recover BST](https://leetcode.com/problems/recover-binary-search-tree/) | M | In-order inversions | [BST patterns](../06-bst-patterns/) |
+| | [1008. BST from Preorder](https://leetcode.com/problems/construct-binary-search-tree-from-preorder-traversal/) | M | Upper bound, O(n) | [BST patterns](../06-bst-patterns/) |
+| | [653. Two Sum IV](https://leetcode.com/problems/two-sum-iv-input-is-a-bst/) | E | Two iterators | [BST patterns](../06-bst-patterns/) |
+| | [220. Contains Duplicate III](https://leetcode.com/problems/contains-duplicate-iii/) | H | Sliding window in a TreeSet | [TreeMap in interviews](../../03-bst/07-treemap-in-interviews/) |
+
+## Two trees, construction and serialisation
+
+| # | Problem | Diff. | Key idea | Lesson |
+| --- | --- | --- | --- | --- |
+| ★ | [100. Same Tree](https://leetcode.com/problems/same-tree/) | E | Lockstep | [Two trees](../07-two-trees/) |
+| ★ | [101. Symmetric Tree](https://leetcode.com/problems/symmetric-tree/) | E | Mirror pairing | [Two trees](../07-two-trees/) |
+| | [226. Invert Binary Tree](https://leetcode.com/problems/invert-binary-tree/) | E | Swap children | [Two trees](../07-two-trees/) |
+| | [572. Subtree of Another Tree](https://leetcode.com/problems/subtree-of-another-tree/) | E | Canonical IDs for O(n + m) | [Two trees](../07-two-trees/) |
+| | [652. Find Duplicate Subtrees](https://leetcode.com/problems/find-duplicate-subtrees/) | M | Canonical IDs | [Two trees](../07-two-trees/) |
+| ★ | [105. Build from Preorder and Inorder](https://leetcode.com/problems/construct-binary-tree-from-preorder-and-inorder-traversal/) | M | Index map | [Serialisation](../../02-traversals/05-serialisation/) |
+| ★ | [297. Serialize and Deserialize](https://leetcode.com/problems/serialize-and-deserialize-binary-tree/) | H | Pre-order with nulls | [Serialisation](../../02-traversals/05-serialisation/) |
+| | [449. Serialize and Deserialize BST](https://leetcode.com/problems/serialize-and-deserialize-bst/) | M | Pre-order only | [BST patterns](../06-bst-patterns/) |
+
+## Ancestors and the tree as a graph
+
+| # | Problem | Diff. | Key idea | Lesson |
+| --- | --- | --- | --- | --- |
+| ★ | [236. LCA of a Binary Tree](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) | M | One-pass contract | [LCA](../08-lca/) |
+| | [1650. LCA III](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree-iii/) | M | Two pointers up | [LCA](../08-lca/) |
+| | [1123. LCA of Deepest Leaves](https://leetcode.com/problems/lowest-common-ancestor-of-deepest-leaves/) | M | (depth, candidate) | [LCA](../08-lca/) |
+| | [2096. Step-By-Step Directions](https://leetcode.com/problems/step-by-step-directions-from-a-binary-tree-node-to-another/) | M | Paths minus common prefix | [LCA](../08-lca/) |
+| | [1483. Kth Ancestor](https://leetcode.com/problems/kth-ancestor-of-a-tree-node/) | H | Binary lifting | [LCA](../08-lca/) |
+| ★ | [863. All Nodes Distance K](https://leetcode.com/problems/all-nodes-distance-k-in-binary-tree/) | M | Parent map + BFS | [Tree as graph](../09-tree-as-graph/) |
+| | [2385. Time to Infect](https://leetcode.com/problems/amount-of-time-for-binary-tree-to-be-infected/) | M | Eccentricity | [Tree as graph](../09-tree-as-graph/) |
+| | [310. Minimum Height Trees](https://leetcode.com/problems/minimum-height-trees/) | M | Leaf peeling | [Tree as graph](../09-tree-as-graph/) |
+| | [834. Sum of Distances](https://leetcode.com/problems/sum-of-distances-in-tree/) | H | Rerooting | [Tree as graph](../09-tree-as-graph/) |
+
+## Heaps, tries, ranges and sets
+
+| # | Problem | Diff. | Key idea | Lesson |
+| --- | --- | --- | --- | --- |
+| ★ | [215. Kth Largest Element](https://leetcode.com/problems/kth-largest-element-in-an-array/) | M | Size-k min-heap, or quickselect | [Priority queue patterns](../../05-heaps/05-priority-queue-patterns/) |
+| ★ | [23. Merge k Sorted Lists](https://leetcode.com/problems/merge-k-sorted-lists/) | H | Heap of heads | [Priority queue patterns](../../05-heaps/05-priority-queue-patterns/) |
+| ★ | [295. Find Median from Data Stream](https://leetcode.com/problems/find-median-from-data-stream/) | H | Two heaps | [Priority queue patterns](../../05-heaps/05-priority-queue-patterns/) |
+| | [347. Top K Frequent Elements](https://leetcode.com/problems/top-k-frequent-elements/) | M | Heap or bucket sort | [Priority queue patterns](../../05-heaps/05-priority-queue-patterns/) |
+| ★ | [208. Implement Trie](https://leetcode.com/problems/implement-trie-prefix-tree/) | M | Array children | [Tries](../../07-specialised/01-tries/) |
+| | [212. Word Search II](https://leetcode.com/problems/word-search-ii/) | H | One trie, DFS in step | [Tries](../../07-specialised/01-tries/) |
+| | [421. Maximum XOR](https://leetcode.com/problems/maximum-xor-of-two-numbers-in-an-array/) | M | Binary trie | [Tries](../../07-specialised/01-tries/) |
+| | [307. Range Sum Query - Mutable](https://leetcode.com/problems/range-sum-query-mutable/) | M | Fenwick or segment tree | [Segment trees](../../07-specialised/02-segment-trees/) |
+| | [315. Count of Smaller Numbers After Self](https://leetcode.com/problems/count-of-smaller-numbers-after-self/) | H | Compress + Fenwick | [Fenwick trees](../../07-specialised/03-fenwick-trees/) |
+| | [729. My Calendar I](https://leetcode.com/problems/my-calendar-i/) | M | Floor and ceiling | [Interval trees](../../07-specialised/04-interval-trees/) |
+| ★ | [684. Redundant Connection](https://leetcode.com/problems/redundant-connection/) | M | Union-find | [Union-find](../../07-specialised/07-union-find/) |
+| | [721. Accounts Merge](https://leetcode.com/problems/accounts-merge/) | M | Union through shared keys | [Union-find](../../07-specialised/07-union-find/) |
+
+That is 67 problems, 24 of them starred.
+
+## A four-week plan
+
+Aim for about 90 minutes a day, five days a week, plus one longer weekend session.
+
+| Week | Read | Solve | Also |
+| --- | --- | --- | --- |
+| 1 | Modules 1 and 2; lessons 1 to 3 of this module | Traversals and level order; pass down; the first half of collect up | Write iterative in-order and pre-order with nulls from memory |
+| 2 | Modules 3 and 4; lessons 4 to 7 | Tree DP; BST; two trees and construction | Explain AVL vs red-black vs B-tree in two minutes |
+| 3 | Modules 5 and 7; lessons 8 and 9 | LCA and tree as graph; heaps; tries; ranges and sets | Implement union-find and a Fenwick tree from memory in under 5 minutes each |
+| 4 | Module 6; [design questions](../10-design-questions/) | Redo every ★ problem without notes; two timed mock sessions | Five-minute versions of all seven design questions, out loud |
+
+<Aside type="note" title="The week before">
+- Redo the ★ problems, timed, without looking at earlier solutions.
+- Re-read the "Interview angle" sections of every lesson: they are the follow-up questions.
+- Rehearse your contract sentence, complexity statement and edge-case list until they are automatic.
+- Sleep. Recall under pressure depends on it more than on one more problem.
+</Aside>
+
+## Track your progress
+
+Copy this list into your own notes or fork the repository and tick problems off in this file. If you find a better explanation, a bug or a missing problem, the [contributing guide](https://github.com/anujkumarpateldev/dsa-handbook/blob/main/CONTRIBUTING.md) explains how to send a change.

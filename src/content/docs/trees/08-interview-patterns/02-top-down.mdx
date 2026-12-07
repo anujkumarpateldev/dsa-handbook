@@ -1,0 +1,102 @@
+---
+title: "Pattern: pass information down"
+description: Top-down DFS for root-to-leaf paths and ancestor conditions, backtracking with a shared path, and prefix sums on a tree.
+sidebar:
+  order: 2
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** recognise problems where each node needs something from its ancestors, write them as a pre-order DFS with parameters, collect paths with backtracking, and count any-start paths in O(n) with prefix sums.
+
+## Recognise it
+
+- The question mentions **root-to-leaf** or **root-to-node** paths.
+- A node's answer depends on its **ancestors**: "no larger value above it", "the number spelled so far", "the maximum difference with an ancestor".
+- You could solve it by hand by walking down from the root carrying a running value.
+
+## Template
+
+```java
+void dfs(TreeNode x, State fromAbove) {
+    if (x == null) return;
+    State here = update(fromAbove, x);          // what x adds to the path
+    if (isLeaf(x)) record(here);                // answers usually appear at leaves or at each node
+    dfs(x.left, here);
+    dfs(x.right, here);
+}
+```
+
+Immutable state (an int, a max) needs no cleanup: each call has its own copy. **Mutable** state shared by all calls (a list holding the current path, a map of counts) must be **undone** after the children return. That is backtracking.
+
+## Worked problems
+
+### Path sum (112) and all such paths (113)
+
+Pass the **remaining** sum down; at a leaf, check it is zero. Note the leaf check: a node with one child is not the end of a root-to-leaf path.
+
+<JavaSource file="dsa/trees/patterns/TopDown.java" region="hasPathSum" />
+
+To return the paths themselves, keep **one** list for the current path, add on entry, remove on exit, and **copy** it when recording:
+
+<JavaSource file="dsa/trees/patterns/TopDown.java" region="pathSum" />
+
+### Numbers along paths (129), good nodes (1448), ancestor difference (1026)
+
+The same template with different state: the number built so far, the maximum above, or the minimum and maximum above.
+
+<JavaSource file="dsa/trees/patterns/TopDown.java" region="sumNumbers" />
+
+<JavaSource file="dsa/trees/patterns/TopDown.java" region="goodNodes" />
+
+<JavaSource file="dsa/trees/patterns/TopDown.java" region="maxAncestorDiff" />
+
+### Smallest string from a leaf (988)
+
+A trap: choosing the smaller child greedily at each step is **wrong**, because strings are read from the leaf up, so a shorter string that is a prefix is smaller ("ab" < "aba"), and the decision at the top depends on what is below. Build each complete string at the leaf and compare whole strings.
+
+<JavaSource file="dsa/trees/patterns/TopDown.java" region="smallestFromLeaf" />
+
+### Paths that start anywhere (437)
+
+Count downward paths, starting at any node, with sum k. Checking every start node costs O(n · h). Instead, borrow the array trick from *subarray sum equals k* (560): keep a map of **prefix sums on the current root path**. A path ending at x with sum k exists for every earlier prefix equal to prefix(x) − k. Backtracking removes x's prefix when leaving, so the map only ever describes ancestors.
+
+<JavaSource file="dsa/trees/patterns/TopDown.java" region="pathSumIII" />
+
+The tests compare each method against brute force (enumerate every root-to-leaf path, or every ancestor–descendant pair) on hundreds of random trees with negative values.
+
+## Complexity
+
+All of these are **O(n) time**. Space is O(h) for recursion, plus O(h) for a shared path or prefix map. Collecting all paths in 113 can take O(n · h) to copy the output: say so, since the output itself can be that large.
+
+## Pitfalls
+
+- **Leaf vs null.** Testing `if (x == null) return target == 0` counts a path that ends at a node with one child. Check for leaves explicitly.
+- **Forgetting to copy** the shared path when recording it: every recorded path ends up empty.
+- **Overflow:** use `long` for prefix sums when values can be up to 10⁹ (437 has such tests).
+- **Empty prefix:** in 437, seed the map with prefix 0 seen once, or paths starting at the root are missed.
+
+<Aside type="note" title="Where it shows up outside interviews">
+Top-down passing is how a file system resolves permissions (inherited ACLs flow down the directory tree), how CSS inherited properties are computed in the DOM, and how a configuration tree applies defaults to children.
+</Aside>
+
+## Practice
+
+| Problem | State passed down |
+| --- | --- |
+| [112. Path Sum](https://leetcode.com/problems/path-sum/) | Remaining sum |
+| [113. Path Sum II](https://leetcode.com/problems/path-sum-ii/) | Path list (backtracking) |
+| [129. Sum Root to Leaf Numbers](https://leetcode.com/problems/sum-root-to-leaf-numbers/) | Number so far |
+| [257. Binary Tree Paths](https://leetcode.com/problems/binary-tree-paths/) | Path string |
+| [1448. Count Good Nodes in Binary Tree](https://leetcode.com/problems/count-good-nodes-in-binary-tree/) | Maximum so far |
+| [1026. Maximum Difference Between Node and Ancestor](https://leetcode.com/problems/maximum-difference-between-node-and-ancestor/) | Minimum and maximum so far |
+| [988. Smallest String Starting From Leaf](https://leetcode.com/problems/smallest-string-starting-from-leaf/) | Path, compared at leaves |
+| [437. Path Sum III](https://leetcode.com/problems/path-sum-iii/) | Prefix-sum counts (backtracking) |
+| [1457. Pseudo-Palindromic Paths](https://leetcode.com/problems/pseudo-palindromic-paths-in-a-binary-tree/) | Bitmask of odd digit counts |
+
+## Interview angle
+
+- *Follow-up: "Now paths may start and end anywhere, not just downward."* That is no longer top-down: paths can bend, so switch to [bottom-up](../03-bottom-up/) (as in 124 and 543).
+- *Follow-up: "The tree is 10⁶ nodes deep."* Use an explicit stack holding (node, state) pairs; for backtracking problems, push a marker to undo the state when a node is finished.
+- *Follow-up: "Return the count modulo 10⁹ + 7" or "values are large"*: watch overflow in the state you pass down.

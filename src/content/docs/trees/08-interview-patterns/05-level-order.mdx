@@ -1,0 +1,77 @@
+---
+title: "Pattern: level order"
+description: BFS with level sizes for row-by-row questions, O(1)-space next pointers, and when BFS beats DFS on trees.
+sidebar:
+  order: 5
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** write the level-by-level BFS template without thinking, adapt it to per-level aggregates and checks, link each level through next pointers in O(1) extra space, and explain when BFS is the better traversal.
+
+## Recognise it
+
+- The question is about **levels, rows or depths**: per-level maximum or sum, the deepest level, the right side view, zigzag order.
+- **Nearest to the root** or **minimum depth**: BFS stops at the first level that qualifies, while DFS must explore everything.
+- **Width** or positions within a level.
+
+## Template
+
+The essential trick: read `queue.size()` **before** processing a level, then poll exactly that many nodes. Everything added during the loop belongs to the next level.
+
+<JavaSource file="dsa/trees/patterns/LevelOrder.java" region="template" />
+
+Module 2 covered the basic forms: [level order, zigzag, right side view, width and vertical order](../../02-traversals/03-breadth-first/). The problems below are variations of what to compute per level.
+
+## Worked problems
+
+### Deepest leaves sum (1302) and maximum level sum (1161)
+
+<JavaSource file="dsa/trees/patterns/LevelOrder.java" region="deepest" />
+
+<JavaSource file="dsa/trees/patterns/LevelOrder.java" region="maxLevelSum" />
+
+### Even–odd tree (1609)
+
+A per-level **check** rather than an aggregate: keep the previous value in the level.
+
+<JavaSource file="dsa/trees/patterns/LevelOrder.java" region="evenOdd" />
+
+### Next pointers in O(1) space (116 and 117)
+
+The obvious solution is BFS with a queue: O(w) space. The follow-up asks for O(1). Use the level that is **already linked** as the queue: walk it through its next pointers, and build the next level's list with a dummy head and a tail pointer as you go.
+
+<JavaSource file="dsa/trees/patterns/LevelOrder.java" region="connect" />
+
+The tests compare every per-level result with the levels produced by Module 2's BFS, and read each level back through the next pointers, on random trees with negative values.
+
+## Complexity
+
+O(n) time. Space is O(w), the maximum number of nodes in one level, which is up to about n/2 for a complete tree. The next-pointer method is O(1) extra space.
+
+<Aside type="tip" title="BFS or DFS?">
+Many level questions can be done with DFS by passing the depth down and writing into `result.get(depth)`. That uses O(h) space instead of O(w): better for wide, shallow trees, worse for deep ones. BFS wins outright when you can **stop early** (minimum depth, first level satisfying a condition, nearest node).
+</Aside>
+
+## Practice
+
+| Problem | Per-level work |
+| --- | --- |
+| [102. Level Order Traversal](https://leetcode.com/problems/binary-tree-level-order-traversal/) | Collect |
+| [103. Zigzag Level Order](https://leetcode.com/problems/binary-tree-zigzag-level-order-traversal/) | Reverse alternate levels |
+| [199. Right Side View](https://leetcode.com/problems/binary-tree-right-side-view/) | Last node |
+| [111. Minimum Depth](https://leetcode.com/problems/minimum-depth-of-binary-tree/) | Stop at the first leaf |
+| [515. Largest Value in Each Row](https://leetcode.com/problems/find-largest-value-in-each-tree-row/) | Max |
+| [1161. Maximum Level Sum](https://leetcode.com/problems/maximum-level-sum-of-a-binary-tree/) | Sum, track best |
+| [1302. Deepest Leaves Sum](https://leetcode.com/problems/deepest-leaves-sum/) | Sum of the last level |
+| [662. Maximum Width](https://leetcode.com/problems/maximum-width-of-binary-tree/) | Heap-style indexes |
+| [116](https://leetcode.com/problems/populating-next-right-pointers-in-each-node/) and [117. Populating Next Right Pointers II](https://leetcode.com/problems/populating-next-right-pointers-in-each-node-ii/) | Link, O(1) space |
+| [1609. Even Odd Tree](https://leetcode.com/problems/even-odd-tree/) | Check order and parity |
+| [2471. Minimum Operations to Sort a Binary Tree by Level](https://leetcode.com/problems/minimum-number-of-operations-to-sort-a-binary-tree-by-level/) | Cycle count per level |
+
+## Interview angle
+
+- In 662 (width), positions double per level and overflow after about 60 levels: renormalise by subtracting the level's first index.
+- *Follow-up: "Print the tree level by level for a tree with a billion nodes stored on disk."* BFS needs memory for a whole level; DFS by depth with iterative deepening trades time for memory.
+- Level order is how **web crawlers** explore by distance from a seed, how **org charts** are laid out, and how the [B-tree](../../06-disk-trees/02-b-trees/) visualiser places nodes: BFS is the "by distance" traversal.

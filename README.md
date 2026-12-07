@@ -15,14 +15,17 @@ A learner-built handbook of data structures and algorithms, aimed at senior and 
 | Trees, Module 5: Heaps and priority queues | Written |
 | Trees, Module 6: Disk-based trees | Written |
 | Trees, Module 7: Specialised trees | Written |
-| Trees, Module 8 | Outlined |
+| Trees, Module 8: Interview patterns | Written |
 | Graphs, DP, and more | Planned |
 
 ## Project layout
 
 ```
 src/content/docs/          Lessons (Markdown / MDX), one folder per topic and module
-src/components/TreeViz.astro     Interactive binary-tree diagram
+src/components/TreeViz.astro     Interactive binary-tree diagram (BST, AVL, heap modes)
+src/components/BTreeViz.astro    Interactive B-tree diagram
+src/components/TrieViz.astro     Interactive trie diagram
+src/components/SegTreeViz.astro  Interactive segment tree diagram
 src/components/JavaSource.astro  Embeds Java from code/java/src into lessons
 code/java/src/             Java implementations (package dsa.<topic>.<module>)
 code/java/test/            Dependency-free tests for every implementation

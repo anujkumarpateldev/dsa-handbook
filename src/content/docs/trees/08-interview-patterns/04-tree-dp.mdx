@@ -1,0 +1,102 @@
+---
+title: "Pattern: tree dynamic programming"
+description: Return a small vector of answers per node, one per state, to solve selection and covering problems on trees in O(n); plus greedy covering and general trees.
+sidebar:
+  order: 4
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** define DP states on tree nodes, combine children's state vectors in post-order, recognise when a greedy from the leaves is optimal, and run tree DP iteratively on general trees with 10⁵ nodes.
+
+## Recognise it
+
+- **Choose a set of nodes** under a constraint between neighbours (no parent and child both chosen; every node watched by a chosen neighbour) and optimise a count or a sum.
+- A bottom-up solution would need to know "**what did the child decide?**" to decide at the parent.
+- On arrays this would be DP like *house robber*; the tree version replaces "previous element" with "children".
+
+## Template
+
+Tree DP is bottom-up with a **vector of answers**, one per state of the node:
+
+```java
+// Returns best[s] = best value for x's subtree, given that x is in state s.
+long[] dp(TreeNode x) {
+    if (x == null) return BASE;                 // states for an absent node
+    long[] l = dp(x.left), r = dp(x.right);
+    long[] best = new long[STATES];
+    for (int s = 0; s < STATES; s++)
+        best[s] = valueOf(x, s) + bestCompatible(l, s) + bestCompatible(r, s);
+    return best;
+}
+```
+
+Define the states first, in words. If there are k states, the work per node is O(k²) at most, so the whole DP is O(n · k²): linear for any fixed k.
+
+## Worked problems
+
+### House Robber III (337)
+
+Two states per node: robbed or not. If x is robbed, its children must not be; if not, each child independently takes its better state.
+
+<JavaSource file="dsa/trees/patterns/TreeDp.java" region="rob" />
+
+A common wrong answer is "rob alternate levels": the optimum can skip two levels in a row on one side.
+
+### Binary Tree Cameras (968)
+
+As a DP, use three states per node: has a camera, covered without a camera, not yet covered (must be covered by the parent). But this problem also has a **greedy** proof, which gives shorter code: process leaves first and **never put a camera on a leaf**; put it on the leaf's parent instead, which covers a superset of what the leaf's camera would cover (the leaf, the parent and more). Repeat upward.
+
+<JavaSource file="dsa/trees/patterns/TreeDp.java" region="cameras" />
+
+The tests check both 337 and 968 against brute force over every subset of nodes on random trees of up to 13 nodes.
+
+<details>
+<summary>Why the greedy is optimal</summary>
+
+An exchange argument. Let v be a leaf with parent p. Some camera must watch v, so there is one on v or on p. If it is on v, move it to p: a camera on p watches v, p, p's other child and p's parent, a superset of what the camera on v watched (v and p). So there is an optimal placement with no camera on any leaf and a camera on every leaf's parent. Those cameras also watch the parents' parents. Remove everything that is now settled and the same argument applies to the rest of the tree, with the lowest unwatched nodes playing the role of leaves. That is exactly what the code does, level by level from the bottom, so it uses no more cameras than an optimal placement.
+</details>
+
+### Maximum sum BST in a binary tree (1373)
+
+Each subtree returns a vector (is it a BST, min, max, sum), so the parent can check the BST condition in O(1): left max < x < right min. This is the same idea as validating a BST bottom-up.
+
+<JavaSource file="dsa/trees/patterns/TreeDp.java" region="maxSumBst" />
+
+### General trees: longest path with different adjacent characters (2246)
+
+A general tree given as a parent array. A path bends at its highest node and uses its **two best** compatible child arms. Recursion could be 10⁵ deep, so the code gets a BFS order and processes it **in reverse**: every child is handled before its parent, without recursion.
+
+<JavaSource file="dsa/trees/patterns/TreeDp.java" region="differentAdjacent" />
+
+## Complexity
+
+| Problem | States per node | Time | Space |
+| --- | --- | --- | --- |
+| 337 | 2 | O(n) | O(h) |
+| 968 | 3 (or greedy) | O(n) | O(h) |
+| 1373 | 4 values, one state | O(n) | O(h) |
+| 2246 | Top two arms | O(n) | O(n) for the explicit order |
+
+<Aside type="tip" title="Memoising on nodes is a smell">
+A frequent first attempt at 337 is recursion on "rob x, then recurse on grandchildren" with a `HashMap<TreeNode, Integer>` memo. It works in O(n) but hides the states. Returning a pair is cleaner, faster, and easier to extend to follow-ups such as "you may not rob two nodes at distance 2 either".
+</Aside>
+
+## Practice
+
+| Problem | States |
+| --- | --- |
+| [337. House Robber III](https://leetcode.com/problems/house-robber-iii/) | Robbed or not |
+| [968. Binary Tree Cameras](https://leetcode.com/problems/binary-tree-cameras/) | Camera, covered, needs cover |
+| [1373. Maximum Sum BST in Binary Tree](https://leetcode.com/problems/maximum-sum-bst-in-binary-tree/) | (is BST, min, max, sum) |
+| [2246. Longest Path With Different Adjacent Characters](https://leetcode.com/problems/longest-path-with-different-adjacent-characters/) | Top two arms |
+| [1245. Tree Diameter](https://leetcode.com/problems/tree-diameter/) | Top two arms, or two BFS passes |
+| [2378. Choose Edges to Maximize Score in a Tree](https://leetcode.com/problems/choose-edges-to-maximize-score-in-a-tree/) | Edge to parent chosen or not |
+| [1617. Count Subtrees With Max Distance Between Cities](https://leetcode.com/problems/count-subtrees-with-max-distance-between-cities/) | Enumerate subsets plus diameter |
+
+## Interview angle
+
+- Name the states in plain words before coding. "Each node returns two numbers: the best if I take it, and the best if I skip it."
+- If you find a greedy, **prove it** with an exchange argument, as above; interviewers at senior levels will ask why it works.
+- In production, tree DP appears in query optimisers (choosing join orders over a join tree), in compilers (instruction selection by tree tiling), and in network design (placing caches or monitors on a tree-shaped topology, which is the cameras problem).

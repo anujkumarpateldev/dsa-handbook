@@ -1,0 +1,93 @@
+---
+title: "Pattern: lowest common ancestor"
+description: The one-pass LCA recursion, parent-pointer LCA as two linked lists, the deepest-leaves variant, paths between nodes, and binary lifting for many queries.
+sidebar:
+  order: 8
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** find the LCA of two nodes in one pass and explain why the recursion is correct, solve the parent-pointer and deepest-leaves variants, turn LCA into paths and distances, and answer many queries in O(log n) each with binary lifting.
+
+## Recognise it
+
+- **Common ancestor**, **common manager**, **merge base** (Git), **shared directory**.
+- **Distance** or **path** between two arbitrary nodes: the path goes up to the LCA and down again, so dist(a, b) = depth(a) + depth(b) − 2 · depth(LCA).
+- Many queries on a **fixed** tree: preprocess.
+
+## The one-pass recursion (236)
+
+<JavaSource file="dsa/trees/patterns/Lca.java" region="lca" />
+
+The contract: `lca(x)` returns **p** or **q** if exactly one is in x's subtree, **their LCA** if both are, and **null** if neither. Then:
+
+- If x is p or q, return x. (If the other one is below x, x is the LCA anyway.)
+- If both children return non-null, p and q are on different sides, so x is the LCA.
+- Otherwise pass up whichever side found something.
+
+<Aside type="caution" title="When p or q may be missing">
+This code assumes both nodes are in the tree. If one may be absent (LeetCode 1644), the function would wrongly return the one it found. Count how many of p and q were actually seen, which needs a full traversal without the early return at x == p.
+</Aside>
+
+## Variants
+
+### With parent pointers (1650)
+
+With parent pointers, the paths from p and from q to the root are two linked lists that merge at the LCA: this is *intersection of two linked lists* (160). Two pointers walk up; when one falls off the root it restarts from the other node. Both then walk depth(p) + depth(q) steps before meeting, so they meet at the merge point.
+
+<JavaSource file="dsa/trees/patterns/Lca.java" region="parentPointers" />
+
+### LCA of the deepest leaves (1123 and 865)
+
+Return (depth, candidate) from each subtree. If both sides are equally deep, the deepest leaves are on both sides and x is their LCA; otherwise the deeper side's candidate wins.
+
+<JavaSource file="dsa/trees/patterns/Lca.java" region="deepest" />
+
+### Directions between two nodes (2096)
+
+Record root-to-s and root-to-t paths as strings of L and R. Their common prefix leads to the LCA. The answer is one U for each remaining step of s's path, followed by the rest of t's path.
+
+<JavaSource file="dsa/trees/patterns/Lca.java" region="directions" />
+
+## Many queries: binary lifting
+
+For q queries on one tree, the recursion costs O(n) each. **Binary lifting** stores, for each node, its ancestors at distances 1, 2, 4, 8, …: `up[k][v] = up[k−1][up[k−1][v]]`. Then:
+
+- **k-th ancestor:** jump by the powers of two in k's binary expansion: O(log n).
+- **LCA:** lift the deeper node to the same depth; then, from the largest jump down, jump both nodes whenever their ancestors at that distance differ. They end just below the LCA.
+
+<JavaSource file="dsa/trees/patterns/Lca.java" region="lifting" />
+
+The tests compare all four LCA methods, distances, directions (replayed step by step) and k-th ancestors with brute force on random trees, and run binary lifting on a 100,000-node path.
+
+## Complexity
+
+| Method | Preprocessing | Per query | Space |
+| --- | --- | --- | --- |
+| Recursion (236) | none | O(n) | O(h) |
+| Parent pointers (1650) | none | O(depth(p) + depth(q)) | O(1) |
+| Binary lifting | O(n log n) | O(log n) | O(n log n) |
+| Euler tour + sparse table RMQ | O(n log n) | O(1) | O(n log n) |
+| Tarjan's offline LCA (union-find) | all queries known in advance | O(α(n)) amortised | O(n + q) |
+
+The Euler tour method records each node every time a DFS passes it and reduces LCA to a range-minimum query over depths (Euler tours are introduced in [Module 2](../../02-traversals/06-euler-tour/)); Tarjan's offline algorithm uses [union-find](../../07-specialised/07-union-find/).
+
+## Practice
+
+| Problem | Method |
+| --- | --- |
+| [236. LCA of a Binary Tree](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree/) | One-pass recursion |
+| [235. LCA of a BST](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-search-tree/) | First node between p and q |
+| [1650. LCA III](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree-iii/) | Two pointers up |
+| [1644. LCA II](https://leetcode.com/problems/lowest-common-ancestor-of-a-binary-tree-ii/) | Count both, no early return |
+| [1123. LCA of Deepest Leaves](https://leetcode.com/problems/lowest-common-ancestor-of-deepest-leaves/) | (depth, candidate) |
+| [2096. Step-By-Step Directions](https://leetcode.com/problems/step-by-step-directions-from-a-binary-tree-node-to-another/) | Paths minus common prefix |
+| [1483. Kth Ancestor of a Tree Node](https://leetcode.com/problems/kth-ancestor-of-a-tree-node/) | Binary lifting |
+| [2846. Minimum Edge Weight Equilibrium Queries](https://leetcode.com/problems/minimum-edge-weight-equilibrium-queries-in-a-tree/) | Lifting plus prefix counts |
+
+## Interview angle
+
+- Explain the recursion's contract; it is the part people remember wrong.
+- *"How does `git merge-base` work?"* Commits form a DAG, not a tree, so there can be several best common ancestors; Git walks back from both commits with a priority queue by commit date, marking which side reached each commit, and uses commit-graph generation numbers to stop early.
+- *"Find the common manager of two employees in an org of 10⁶ people, many times a day."* Store the parent array, precompute binary lifting or an Euler tour, and answer in O(log n) or O(1).
