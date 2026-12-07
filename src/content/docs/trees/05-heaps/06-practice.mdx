@@ -1,0 +1,107 @@
+---
+title: Module 5 practice
+description: Heap and priority-queue problems with hints, a worked solution for IPO, paper exercises and design questions.
+sidebar:
+  order: 6
+  badge:
+    text: Practice
+    variant: tip
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+
+Timer: 10 minutes for easy, 20 for medium, 35 for hard. For every problem, say which pattern from the [previous lesson](../05-priority-queue-patterns/) it is and which heap direction you need before you code.
+
+## Problems
+
+| # | Problem | Level | Pattern |
+| --- | --- | --- | --- |
+| 1 | [1046. Last Stone Weight](https://leetcode.com/problems/last-stone-weight/) | Easy | Simulation |
+| 2 | [703. Kth Largest in a Stream](https://leetcode.com/problems/kth-largest-element-in-a-stream/) | Easy | Top-k |
+| 3 | [215. Kth Largest Element](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Medium | Top-k |
+| 4 | [347. Top K Frequent Elements](https://leetcode.com/problems/top-k-frequent-elements/) | Medium | Top-k |
+| 5 | [973. K Closest Points](https://leetcode.com/problems/k-closest-points-to-origin/) | Medium | Top-k (max-heap) |
+| 6 | [378. Kth Smallest in a Sorted Matrix](https://leetcode.com/problems/kth-smallest-element-in-a-sorted-matrix/) | Medium | k-way merge |
+| 7 | [253. Meeting Rooms II](https://leetcode.com/problems/meeting-rooms-ii/) | Medium | Scheduling |
+| 8 | [621. Task Scheduler](https://leetcode.com/problems/task-scheduler/) | Medium | Scheduling |
+| 9 | [767. Reorganize String](https://leetcode.com/problems/reorganize-string/) | Medium | Greedy |
+| 10 | [1834. Single-Threaded CPU](https://leetcode.com/problems/single-threaded-cpu/) | Medium | Scheduling |
+| 11 | [743. Network Delay Time](https://leetcode.com/problems/network-delay-time/) | Medium | Dijkstra |
+| 12 | [23. Merge k Sorted Lists](https://leetcode.com/problems/merge-k-sorted-lists/) | Hard | k-way merge |
+| 13 | [295. Find Median from Data Stream](https://leetcode.com/problems/find-median-from-data-stream/) | Hard | Two heaps |
+| 14 | [480. Sliding Window Median](https://leetcode.com/problems/sliding-window-median/) | Hard | Two heaps + lazy deletion |
+| 15 | [632. Smallest Range Covering k Lists](https://leetcode.com/problems/smallest-range-covering-elements-from-k-lists/) | Hard | k-way merge |
+| 16 | [502. IPO](https://leetcode.com/problems/ipo/) | Hard | Two heaps (greedy) |
+| 17 | [857. Minimum Cost to Hire K Workers](https://leetcode.com/problems/minimum-cost-to-hire-k-workers/) | Hard | Sort + bounded heap |
+| 18 | [1383. Maximum Performance of a Team](https://leetcode.com/problems/maximum-performance-of-a-team/) | Hard | Sort + bounded heap |
+
+## Hints
+
+<details>
+<summary>6. Kth Smallest in a Sorted Matrix</summary>
+
+Each row is a sorted list: k-way merge with one cursor per row, pop k times. O(k log n). A binary search on the value range gives O(n log(max − min)) and is the follow-up answer.
+</details>
+
+<details>
+<summary>8. Task Scheduler</summary>
+
+The greedy answer has a closed form: with the most frequent task appearing f times and m tasks tied at that count, the answer is max(len, (f − 1)(n + 1) + m). A max-heap simulation with a cooldown queue reaches the same answer and generalises to variants.
+</details>
+
+<details>
+<summary>15. Smallest Range Covering k Lists</summary>
+
+k-way merge, and also track the maximum value currently in the heap. Each time you pop the minimum, the range [min, current max] covers all lists; record the best and advance that list. Stop when any list runs out.
+</details>
+
+<details>
+<summary>17 and 18. Sort + bounded heap</summary>
+
+Sort by one attribute so it is fixed as you scan (the wage/quality ratio in 857, efficiency in 1383), and keep the best k of the other attribute in a heap with a running sum. Evict the worst whenever the heap exceeds k.
+</details>
+
+## Worked solution: 502. IPO
+
+*You have capital w and can do at most k projects. Project i needs capital[i] to start and adds profits[i] when done. Maximise final capital.*
+
+**Insight.** At any moment, among the projects you can afford, doing the most profitable one is never worse: profits only increase capital, which can only unlock more projects. So: sort projects by required capital. Keep a **max-heap of profits** of the projects you can currently afford. Repeat k times: move every newly affordable project into the heap, then take the most profitable.
+
+```text
+sort projects by capital
+i = 0
+repeat k times:
+    while i < n and capital[i] <= w: push profit[i] into max-heap; i++
+    if heap is empty: stop
+    w += pop max profit
+```
+
+O(n log n) to sort plus O(k log n) for the heap. Two pointers (one for "affordable") plus a heap is a pattern worth remembering; 1383 and 857 use variations of it.
+
+## Paper exercises
+
+1. Push 5, 3, 8, 1, 9, 2 into an empty min-heap. Write the array after each push. <details><summary>Answer</summary>[5]; [3,5]; [3,5,8]; [1,3,8,5]; [1,3,8,5,9]; [1,3,2,5,9,8].</details>
+2. Pop the minimum from [1,3,2,5,9,8]. <details><summary>Answer</summary>Move 8 to the root: [8,3,2,5,9]. Smaller child is 2 (index 2): swap → [2,3,8,5,9]. Index 2 has no children. Result [2,3,8,5,9].</details>
+3. How many nodes of height exactly 2 can a heap with 1,000 nodes have? <details><summary>Answer</summary>At most ⌈1000 / 2³⌉ = 125.</details>
+
+You can check exercises 1 and 2 with the diagram in [The binary heap](../01-binary-heap/).
+
+## Design questions
+
+<details>
+<summary>1. Design a job scheduler that runs millions of delayed jobs at their due times.</summary>
+
+A min-heap by due time works for one machine: pop while the root is due. At millions of timers with frequent cancellations, the O(log n) per operation and O(n) cancel hurt; a **hierarchical timing wheel** (buckets by time slot, as in Kafka and Netty) gives O(1) insert and cancel. For many machines, partition jobs by ID, persist them (for example in a database table indexed by due time), and have workers claim due jobs with leases so a crashed worker's jobs are retried.
+</details>
+
+<details>
+<summary>2. Merge 1,000 sorted files of 10 GB each into one sorted file.</summary>
+
+k-way merge with a heap of 1,000 cursors, reading each file through a buffer (say 1 to 4 MB each) to keep disk reads sequential. The heap is tiny; the bottleneck is I/O. If 1,000 open files or buffers is too much, merge in two passes (for example, 32 groups of about 32 files). This is exactly how external sort and LSM compaction work.
+</details>
+
+<details>
+<summary>3. Return the 100 most-viewed videos in the last hour, updated every minute, for billions of views a day.</summary>
+
+Aggregate counts per minute bucket per video in a stream processor, partitioned by video ID. Each partition keeps a size-100 min-heap of its top videos over the sliding window; a final step merges partition heaps (k-way merge again). Mention approximate counting (count-min sketch) to bound memory, and that exact top-k over a sliding window needs per-bucket counts to subtract expired minutes.
+</details>

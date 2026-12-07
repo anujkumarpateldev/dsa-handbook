@@ -1,0 +1,100 @@
+---
+title: The binary heap
+description: Heap order plus the complete-tree shape, stored in a plain array; push with sift-up, pop with sift-down, and Java's PriorityQueue.
+sidebar:
+  order: 1
+---
+
+import TreeViz from '~/components/TreeViz.astro';
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** implement a binary min-heap from scratch on an array, explain why both push and pop are O(log n), and use `java.util.PriorityQueue` correctly.
+
+## Concept
+
+A **priority queue** is a collection where you can add items and always remove the smallest (or largest) one. A **binary heap** is the classic way to build one. It is a binary tree with two rules:
+
+1. **Shape:** the tree is **complete**: every level is full except possibly the last, which fills from the left ([Module 1](../../01-foundations/01-terminology/)).
+2. **Heap order:** every node's key is **≤ its children's keys** (a min-heap). So the minimum is always at the root.
+
+Heap order is much weaker than BST order. Siblings can be in any order, and in-order traversal means nothing. That weakness is the point: it is cheap to maintain.
+
+Because the shape is complete, a heap lives in an **array with no gaps** and no pointers: the children of index *i* are at 2i + 1 and 2i + 2, and its parent at ⌊(i − 1)/2⌋ ([Representations](../../01-foundations/03-representations/)).
+
+### push: add at the end, sift up
+
+Put the new key in the next free array slot (the leftmost free position on the bottom level), which keeps the shape complete. It may be smaller than its parent, so **sift up**: while it is smaller than its parent, swap them. It stops at the root at the latest, so this is O(height) = O(log n).
+
+### pop: move the last element to the root, sift down
+
+The minimum is at index 0. Remove it, move the **last** element into the root (which keeps the shape complete), then **sift down**: while it is larger than its smaller child, swap with that child. Again O(log n).
+
+Try it. Push a few keys, pop the minimum, and watch the array below the tree.
+
+<TreeViz values="[1,3,2,7,4,5,9,8]" heap caption="Orange: the nodes that a sift-up or sift-down passed through." />
+
+## Code
+
+Instead of swapping at every step, both sifts hold the moving key aside and shift the other keys by one, then write the key once at the end. That halves the writes.
+
+<JavaSource file="dsa/trees/heaps/BinaryHeap.java" region="push" />
+
+<JavaSource file="dsa/trees/heaps/BinaryHeap.java" region="pop" />
+
+<Aside type="caution" title="Pick the smaller child">
+When sifting down, swap with the **smaller** child. Swapping with the larger one would put a bigger key above a smaller sibling and break heap order. This is the most common bug in hand-written heaps.
+</Aside>
+
+## Complexity
+
+| Operation | Time | Notes |
+| --- | --- | --- |
+| peek (min) | O(1) | the root |
+| push | O(log n) worst, O(1) on average for random keys | most new keys belong near the bottom |
+| pop | O(log n) | about 2 log₂ n comparisons: two per level |
+| build from n items | **O(n)** | next lesson |
+| search for an arbitrary key | O(n) | a heap is not a search tree |
+| Space | n array slots | no pointers |
+
+<details>
+<summary>Proof sketch: push and pop keep heap order</summary>
+
+**Sift up.** Before each swap, the only possible violation is between the moving key *x* and its parent *p*. Swapping puts *p* below *x*: *p* was ≤ its other child (heap order held there before), and *x* < *p*, so both of *x*'s new children are ≥ *x*. The violation, if any, has moved one level up. At the root, or once the parent is ≤ *x*, there is none.
+
+**Sift down** is symmetric: the only possible violation is between *x* and its children. Swapping *x* with the smaller child *c* puts *c* above both of its old sibling and *x*, both of which are ≥ *c*. The violation moves one level down.
+</details>
+
+## In Java: `PriorityQueue`
+
+`java.util.PriorityQueue<E>` is exactly this structure: a binary min-heap in an `Object[]`.
+
+| Method | Cost |
+| --- | --- |
+| `offer`, `poll` | O(log n) |
+| `peek`, `size` | O(1) |
+| `remove(Object)`, `contains` | **O(n)**: linear search |
+| `new PriorityQueue<>(collection)` | O(n): it heapifies |
+| iteration, `toString` | **not in sorted order** |
+
+For a max-heap: `new PriorityQueue<>(Collections.reverseOrder())` or a comparator. Write comparators with `Integer.compare(a, b)`, never `a - b`, which overflows.
+
+## In the real world
+
+- **Timers and scheduled jobs.** Java's `ScheduledThreadPoolExecutor` keeps delayed tasks in a binary heap ordered by due time. Go's runtime keeps each processor's timers in a 4-ary heap.
+- **Event-driven simulation** and **network simulators** pop the next event by timestamp.
+- **Graph algorithms:** Dijkstra, Prim and A* all pop the closest vertex next (lesson 3).
+- **Databases:** `ORDER BY x LIMIT 10` over a large table keeps only the best 10 rows in a bounded heap; PostgreSQL shows this as "top-N heapsort" in `EXPLAIN ANALYZE`.
+- **Huffman coding** (in gzip and JPEG) repeatedly merges the two least frequent symbols, popped from a priority queue.
+
+## Practice
+
+- [1046. Last Stone Weight](https://leetcode.com/problems/last-stone-weight/): a max-heap simulation.
+- [703. Kth Largest Element in a Stream](https://leetcode.com/problems/kth-largest-element-in-a-stream/)
+- Implement `BinaryHeap` yourself without looking, then run it against `PriorityQueue` with random operations, like the tests in this handbook do.
+
+## Interview angle
+
+- *"Why is the minimum O(1) but search O(n)?"* Heap order only relates parents and children; it says nothing about where a given key is.
+- *"How would you remove an arbitrary element?"* Find it (O(n), or O(1) with an index map as in lesson 3), swap it with the last element, shrink, then sift that element up **or** down, whichever is needed.
+- *"Heap or balanced BST as a priority queue?"* A heap is smaller, faster (array, no pointers, O(n) build) and simpler. Choose a BST (`TreeMap`) when you also need to find or delete arbitrary keys, iterate in order, or get both min and max.

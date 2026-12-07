@@ -1,0 +1,96 @@
+---
+title: Priority-queue patterns
+description: Top-k with a bounded heap, k-way merge, two heaps for a running median, greedy scheduling, and lazy deletion, with tested Java for each.
+sidebar:
+  order: 5
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** recognise the five heap patterns that cover most interview problems, and pick the right heap direction (min or max) without thinking twice.
+
+## Pattern 1: top-k with a bounded heap
+
+**Signal:** "k largest", "k most frequent", "k closest", often on a stream.
+
+To keep the **k largest**, use a **min**-heap of size k: its root is the smallest of the current top k, which is exactly the one to evict when something bigger arrives. (The direction is the opposite of what you might expect, and that is the whole trick.)
+
+<JavaSource file="dsa/trees/heaps/HeapPatterns.java" region="kthLargest" />
+
+<JavaSource file="dsa/trees/heaps/HeapPatterns.java" region="topKFrequent" />
+
+For the k **smallest** or **closest**, mirror it: a **max**-heap of size k.
+
+<JavaSource file="dsa/trees/heaps/HeapPatterns.java" region="kClosest" />
+
+| Approach for k-th largest | Time | Space | Streams? |
+| --- | --- | --- | --- |
+| Sort | O(n log n) | O(1) to O(n) | no |
+| Heapify all, pop k times | O(n + k log n) | O(n) | no |
+| **Size-k min-heap** | **O(n log k)** | **O(k)** | **yes** |
+| Quickselect | O(n) average, O(n²) worst | O(1) | no |
+
+## Pattern 2: k-way merge
+
+**Signal:** "k sorted lists or arrays", "smallest range covering k lists", "k-th smallest in a sorted matrix".
+
+Keep one **cursor** per list in a min-heap, ordered by the value under the cursor. Pop the smallest, output it, and push that list's next element. The heap never holds more than k entries.
+
+<JavaSource file="dsa/trees/heaps/HeapPatterns.java" region="mergeK" />
+
+O(N log k) for N elements in total. The same loop is the heart of **external merge sort**, which sorts files far larger than memory by sorting chunks and then k-way merging them, and of the **compaction** step in LSM-tree databases (Module 6).
+
+## Pattern 3: two heaps for a running median
+
+**Signal:** "median of a stream", "balance two halves", "sliding window median".
+
+Keep the smaller half in a **max**-heap and the larger half in a **min**-heap, with sizes equal or the lower half one bigger. The median is at one or both roots.
+
+<JavaSource file="dsa/trees/heaps/HeapPatterns.java" region="median" />
+
+Adding passes every new number through both heaps, which keeps the invariant "everything in `low` ≤ everything in `high`" without any case analysis.
+
+## Pattern 4: greedy scheduling
+
+**Signal:** "minimum number of rooms, machines or platforms", "reorganise so no two equal items are adjacent", "maximise profit with limited capital".
+
+Sort by one attribute (usually start time) and keep a heap keyed by another (usually end time) to know which resource frees up first.
+
+<JavaSource file="dsa/trees/heaps/HeapPatterns.java" region="meetingRooms" />
+
+Or always take the **most urgent or most plentiful** remaining item, with a rule that stops you taking the same one twice in a row:
+
+<JavaSource file="dsa/trees/heaps/HeapPatterns.java" region="reorganize" />
+
+## Pattern 5: lazy deletion
+
+**Signal:** you need to remove items that are not at the top (a sliding window, cancelled orders, or improved distances in Dijkstra).
+
+`PriorityQueue.remove(Object)` is O(n). Instead, record that an item is **dead** (in a counter map or by comparing with a "current best" value) and leave it in the heap. When a dead item reaches the top, pop and discard it. Each item is pushed and popped once, so the total cost is unchanged, at the price of a heap that can grow beyond the number of live items.
+
+<Aside type="tip" title="Choosing the direction">
+Ask: "which element do I want to **throw away** first?" Put that one at the root. For the k largest you throw away small ones, so it is a min-heap. For the k closest you throw away far ones, so it is a max-heap by distance.
+</Aside>
+
+## In the real world
+
+- **Top-k queries** in search engines, analytics dashboards and `ORDER BY ... LIMIT k` in databases use bounded heaps.
+- **External sorting and LSM compaction** in databases such as RocksDB and Cassandra are k-way merges.
+- **Monitoring systems** track latency percentiles over streams; exact medians use the two-heap idea, and large-scale systems switch to sketches (t-digest, HDR histograms) when memory must stay bounded.
+- **Schedulers and load balancers** pick the least-loaded server from a heap keyed by load.
+
+## Practice
+
+Each problem is tagged with its pattern:
+
+- Top-k: [215](https://leetcode.com/problems/kth-largest-element-in-an-array/), [347](https://leetcode.com/problems/top-k-frequent-elements/), [973](https://leetcode.com/problems/k-closest-points-to-origin/), [692](https://leetcode.com/problems/top-k-frequent-words/)
+- k-way merge: [23](https://leetcode.com/problems/merge-k-sorted-lists/), [378](https://leetcode.com/problems/kth-smallest-element-in-a-sorted-matrix/), [632](https://leetcode.com/problems/smallest-range-covering-elements-from-k-lists/), [373](https://leetcode.com/problems/find-k-pairs-with-smallest-sums/)
+- Two heaps: [295](https://leetcode.com/problems/find-median-from-data-stream/), [480](https://leetcode.com/problems/sliding-window-median/), [502](https://leetcode.com/problems/ipo/)
+- Greedy scheduling: [253](https://leetcode.com/problems/meeting-rooms-ii/), [767](https://leetcode.com/problems/reorganize-string/), [621](https://leetcode.com/problems/task-scheduler/), [1834](https://leetcode.com/problems/single-threaded-cpu/)
+- Lazy deletion: [480](https://leetcode.com/problems/sliding-window-median/), [2034](https://leetcode.com/problems/stock-price-fluctuation/), [743](https://leetcode.com/problems/network-delay-time/)
+
+## Interview angle
+
+- *"Find the top 10 search queries from a 100 GB log."* Count with a hash map (or, if it does not fit in memory, hash-partition the log into files so each fits, count each, and keep a size-10 min-heap across partitions). Then mention approximate answers with count-min sketch plus a heap when exact counts are too costly.
+- *"Median of a stream of a billion numbers with limited memory?"* Two heaps need O(n) memory. Discuss bucketing when the value range is bounded, or approximate quantile sketches.

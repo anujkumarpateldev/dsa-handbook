@@ -1,0 +1,91 @@
+---
+title: Mergeable heaps
+description: Leftist heaps with O(log n) merge, and an overview of binomial, pairing and Fibonacci heaps, including what each is good for.
+sidebar:
+  order: 4
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** merge two heaps in O(log n) with a leftist heap, and describe binomial, pairing and Fibonacci heaps well enough to discuss their trade-offs.
+
+## Concept
+
+An array heap cannot merge two heaps quickly: the best you can do is concatenate the arrays and heapify, O(n + m). Some applications merge heaps all the time: merging priority queues of two partitions, combining event queues, or "meld" steps in graph algorithms. Pointer-based heaps make merge cheap.
+
+### Leftist heaps
+
+A leftist heap is a heap-ordered **binary tree** (not necessarily complete) with one extra rule. Define the **rank** of a node as the number of nodes on its right spine: the path that always goes right until null (rank of null = 0). The rule:
+
+> At every node, rank(left child) ≥ rank(right child).
+
+So the tree leans left, and the **right spine is short**: a node of rank r has at least 2<sup>r</sup> − 1 nodes in its subtree, so the right spine of an n-node heap has at most log₂(n + 1) nodes.
+
+**Merge(a, b)** walks down the right spines only: keep the root with the smaller key, recursively merge its right subtree with the other heap, then swap its children if the leftist rule broke. Everything else is merge:
+
+- **push(x):** merge with a one-node heap.
+- **pop:** remove the root and merge its two subtrees.
+
+## Code
+
+<JavaSource file="dsa/trees/heaps/LeftistHeap.java" region="node" />
+
+<JavaSource file="dsa/trees/heaps/LeftistHeap.java" region="merge" />
+
+<JavaSource file="dsa/trees/heaps/LeftistHeap.java" region="ops" />
+
+## The family of mergeable heaps
+
+| Heap | push | pop | merge | decrease-key | Notes |
+| --- | --- | --- | --- | --- | --- |
+| Binary (array) | O(log n) | O(log n) | O(n) | O(log n) | simplest, fastest in practice |
+| Leftist | O(log n) | O(log n) | **O(log n)** | O(log n) | simple pointer structure |
+| Binomial | O(1) amortised | O(log n) | O(log n) | O(log n) | a forest of binomial trees, like binary addition |
+| Pairing | O(1) | O(log n) amortised | O(1) | o(log n) amortised | very fast in practice |
+| Fibonacci | O(1) | O(log n) amortised | O(1) | **O(1) amortised** | best bounds, large constants |
+
+<details>
+<summary>Binomial heaps and binary addition</summary>
+
+A binomial tree B<sub>k</sub> has 2<sup>k</sup> nodes: two B<sub>k−1</sub> trees, one hung under the other's root. A binomial heap with n items holds one B<sub>k</sub> for each 1-bit in the binary representation of n. Merging two heaps is like adding two binary numbers: two trees of the same size combine into one of the next size, like a carry. That is why merge is O(log n).
+</details>
+
+<details>
+<summary>Why Fibonacci heaps have O(1) decrease-key</summary>
+
+Decrease-key cuts the node out of its tree and makes it a new root, which is O(1). To stop trees from becoming too sparse, a node that loses a second child is cut too ("cascading cuts"); the potential-function analysis charges these cuts to earlier operations. The name comes from the proof that a node with k children has at least F(k + 2) descendants, so degrees stay O(log n). The O(1) amortised decrease-key gives Dijkstra O(E + V log V), the best known bound for comparison-based heaps.
+</details>
+
+<Aside type="note" title="Theory vs practice">
+Fibonacci heaps are an important theoretical result but are rarely used: each node has four pointers, a degree, a mark bit, and the operations chase pointers all over memory. Pairing heaps are simpler, and in benchmarks usually beat Fibonacci heaps. jemalloc, for example, uses pairing heaps internally.
+</Aside>
+
+## Complexity
+
+| Leftist heap | Time |
+| --- | --- |
+| merge, push, pop | O(log n) |
+| peek | O(1) |
+
+<details>
+<summary>Proof sketch: a node of rank r has at least 2<sup>r</sup> − 1 nodes below it (inclusive)</summary>
+
+By induction on r. Rank 1: at least 1 node. A node of rank r has a right child of rank r − 1 and, by the leftist rule, a left child of rank at least r − 1. By induction each subtree has at least 2<sup>r−1</sup> − 1 nodes, so the node's subtree has at least 2(2<sup>r−1</sup> − 1) + 1 = 2<sup>r</sup> − 1. ∎ So rank ≤ log₂(n + 1), and merge, which follows two right spines, takes O(log n).
+</details>
+
+## In the real world
+
+- **Functional languages** favour leftist and pairing heaps: they are pointer-based, so they can be made persistent (immutable, with old versions still usable) cheaply.
+- **jemalloc** uses pairing heaps to keep track of free memory extents.
+- **Graph algorithms** such as some minimum spanning tree and branching algorithms merge priority queues of contracted vertices; mergeable heaps make each merge O(log n) instead of O(n).
+
+## Practice
+
+- Implement `meld` for your `BinaryHeap` by concatenation plus heapify, and compare the cost with `LeftistHeap.meld` for two heaps of 10⁶ items.
+- [23. Merge k Sorted Lists](https://leetcode.com/problems/merge-k-sorted-lists/): solve it by repeatedly melding leftist heaps, then compare with the k-way merge in the next lesson.
+
+## Interview angle
+
+- *"How would you merge two priority queues efficiently?"* With array heaps, concatenate and heapify: O(n + m). If merges are frequent, use a leftist, binomial or pairing heap: O(log n) or O(1).
+- *"Why not always use a Fibonacci heap?"* Constant factors and cache behaviour, as above.
