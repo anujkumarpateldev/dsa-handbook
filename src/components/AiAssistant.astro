@@ -29,10 +29,12 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
     </button>
 
     <section class="ai-panel" role="dialog" aria-label="AI study assistant" hidden>
-      <header class="ai-header">
+      <header class="ai-header" title="Drag to move. Double-click to put it back in the corner.">
+        <span class="ai-grip" aria-hidden="true">⠿</span>
         <strong>AI study assistant</strong>
         <span class="ai-sub">Answers use this lesson as context</span>
         <button type="button" class="ai-icon-btn" data-ai-clear title="Clear chat" aria-label="Clear chat">⟲</button>
+        <button type="button" class="ai-icon-btn" data-ai-min title="Minimize" aria-label="Minimize" aria-expanded="true">–</button>
         <button type="button" class="ai-icon-btn" data-ai-close title="Close" aria-label="Close">✕</button>
       </header>
 
@@ -61,6 +63,9 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
   type Msg = { role: 'user' | 'assistant'; content: string };
 
   const MAX_SELECTION = 2000;
+  const UI_KEY = 'ai-chat-ui'; // panel position and minimized state, shared by all pages
+  const EDGE = 8; // keep the panel this many px inside the window
+  const isSmallScreen = () => window.matchMedia('(max-width: 40rem)').matches;
 
   class AiAssistant extends HTMLElement {
     worker = '';
@@ -80,6 +85,10 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
     fab!: HTMLButtonElement;
     quote!: HTMLElement;
     selBtn!: HTMLButtonElement;
+    header!: HTMLElement;
+    minBtn!: HTMLButtonElement;
+    pos: { x: number; y: number } | null = null;
+    minimized = false;
 
     connectedCallback() {
       // Live directly under <body> so the fixed panel isn't trapped in the
@@ -99,10 +108,14 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
       this.fab = this.querySelector('[data-ai-open]')!;
       this.quote = this.querySelector('.ai-quote')!;
       this.selBtn = this.querySelector('[data-ai-selection]')!;
+      this.header = this.querySelector('.ai-header')!;
+      this.minBtn = this.querySelector('[data-ai-min]')!;
 
       this.fab.addEventListener('click', () => this.toggle());
       this.querySelector('[data-ai-close]')!.addEventListener('click', () => this.toggle(false));
       this.querySelector('[data-ai-clear]')!.addEventListener('click', () => this.clear());
+      this.minBtn.addEventListener('click', () => this.setMinimized(!this.minimized));
+      this.setupDrag();
       this.querySelector('[data-ai-unquote]')!.addEventListener('click', () => this.setSelection(''));
       this.querySelector('form')!.addEventListener('submit', (e) => {
         e.preventDefault();
@@ -133,6 +146,95 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
       window.addEventListener('scroll', () => (this.selBtn.hidden = true), { passive: true });
 
       this.restore();
+      this.loadUi();
+    }
+
+    // ---------- move and minimize ----------
+
+    loadUi() {
+      try {
+        const ui = JSON.parse(localStorage.getItem(UI_KEY) || '{}');
+        if (ui.pos && Number.isFinite(ui.pos.x) && Number.isFinite(ui.pos.y)) this.pos = ui.pos;
+        this.setMinimized(ui.minimized === true, false);
+      } catch {}
+      window.addEventListener('resize', () => this.applyPos());
+    }
+
+    saveUi() {
+      try {
+        localStorage.setItem(UI_KEY, JSON.stringify({ pos: this.pos, minimized: this.minimized }));
+      } catch {}
+    }
+
+    setMinimized(min: boolean, save = true) {
+      this.minimized = min;
+      this.panel.classList.toggle('ai-min', min);
+      this.minBtn.textContent = min ? '▢' : '–';
+      this.minBtn.title = min ? 'Expand' : 'Minimize';
+      this.minBtn.setAttribute('aria-label', this.minBtn.title);
+      this.minBtn.setAttribute('aria-expanded', String(!min));
+      this.applyPos();
+      if (save) this.saveUi();
+      if (!min && !this.panel.hidden) this.input.focus();
+    }
+
+    /** Places the panel at the saved position, kept fully inside the window. */
+    applyPos() {
+      const style = this.panel.style;
+      if (!this.pos || isSmallScreen() || this.panel.hidden) {
+        if (!this.pos || isSmallScreen()) style.left = style.top = style.right = style.bottom = '';
+        return;
+      }
+      const { width, height } = this.panel.getBoundingClientRect();
+      const x = Math.min(Math.max(EDGE, this.pos.x), window.innerWidth - width - EDGE);
+      const y = Math.min(Math.max(EDGE, this.pos.y), window.innerHeight - height - EDGE);
+      style.left = `${Math.max(EDGE, x)}px`;
+      style.top = `${Math.max(EDGE, y)}px`;
+      style.right = style.bottom = 'auto';
+    }
+
+    setupDrag() {
+      let start: { px: number; py: number; x: number; y: number } | null = null;
+      let moved = false;
+      this.header.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0 || isSmallScreen() || (e.target as Element).closest('button')) return;
+        const r = this.panel.getBoundingClientRect();
+        start = { px: e.clientX, py: e.clientY, x: r.left, y: r.top };
+        moved = false;
+        e.preventDefault(); // no text selection while dragging
+        this.header.setPointerCapture(e.pointerId);
+      });
+      this.header.addEventListener('pointermove', (e) => {
+        if (!start) return;
+        const dx = e.clientX - start.px;
+        const dy = e.clientY - start.py;
+        if (!moved && Math.abs(dx) + Math.abs(dy) < 4) return;
+        moved = true;
+        this.panel.classList.add('ai-dragging');
+        this.pos = { x: start.x + dx, y: start.y + dy };
+        this.applyPos();
+      });
+      const end = () => {
+        if (!start) return;
+        start = null;
+        this.panel.classList.remove('ai-dragging');
+        if (moved) {
+          // Save where it actually ended up after clamping.
+          const r = this.panel.getBoundingClientRect();
+          this.pos = { x: r.left, y: r.top };
+          this.saveUi();
+        } else if (this.minimized) {
+          this.setMinimized(false); // a click on the minimized bar expands it
+        }
+      };
+      this.header.addEventListener('pointerup', end);
+      this.header.addEventListener('pointercancel', end);
+      this.header.addEventListener('dblclick', (e) => {
+        if ((e.target as Element).closest('button')) return;
+        this.pos = null;
+        this.applyPos();
+        this.saveUi();
+      });
     }
 
     // ---------- panel ----------
@@ -142,8 +244,9 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
       this.fab.setAttribute('aria-expanded', String(open));
       this.fab.hidden = open;
       if (open) {
+        this.applyPos();
         this.loadTurnstile();
-        this.input.focus();
+        if (!this.minimized) this.input.focus();
       } else {
         this.fab.focus();
       }
@@ -244,6 +347,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
 
     explain(selection: string) {
       if (this.panel.hidden) this.toggle(true);
+      if (this.minimized) this.setMinimized(false);
       this.setSelection('');
       const label = selection ? `Explain: “${selection.length > 200 ? selection.slice(0, 200) + '…' : selection}”` : 'Explain this page';
       this.send({ mode: 'explain', selection }, label);
@@ -497,6 +601,35 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
       width: 100vw;
       height: 80vh;
       border-radius: 0.75rem 0.75rem 0 0;
+    }
+  }
+  ai-assistant .ai-panel.ai-min {
+    height: auto;
+  }
+  ai-assistant .ai-panel.ai-min > :not(.ai-header) {
+    display: none;
+  }
+  ai-assistant .ai-panel.ai-min .ai-header {
+    border-bottom: none;
+    cursor: pointer;
+  }
+  ai-assistant .ai-panel.ai-dragging {
+    user-select: none;
+    opacity: 0.95;
+  }
+  ai-assistant .ai-grip {
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+  }
+  @media (max-width: 40rem) {
+    ai-assistant .ai-grip {
+      display: none;
+    }
+  }
+  @media (min-width: 40.0625rem) {
+    ai-assistant .ai-header {
+      cursor: move;
+      touch-action: none;
     }
   }
   ai-assistant .ai-header {
