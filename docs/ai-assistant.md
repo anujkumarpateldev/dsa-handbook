@@ -54,6 +54,24 @@ npx wrangler deploy
 
 If you later serve the site from a custom domain, add it to `ALLOWED_ORIGINS` and `SITE_ORIGIN` in `worker/wrangler.toml` and deploy again.
 
+#### Or: deploy from the browser (no CLI)
+
+If you'd rather not install anything, you can do the same thing in the Cloudflare dashboard. The Worker is also published as **one file**, [`worker/dashboard/worker.js`](../worker/dashboard/worker.js), which is the same code as `worker/src` bundled together. It already has the right settings for this site built in, so you don't need to add any plain variables.
+
+1. In the [Cloudflare dashboard](https://dash.cloudflare.com/), open **Workers & Pages**, then **Create**, then **Start with Hello World**. Name it `dsa-handbook-ai` and click **Deploy**.
+2. Click **Edit code**. The editor shows one file (`worker.js`). Select all of its contents and delete them.
+3. Open [`worker/dashboard/worker.js` (raw)](https://raw.githubusercontent.com/anujkumarpateldev/dsa-handbook/main/worker/dashboard/worker.js), copy **everything**, and paste it into that same `worker.js`. Don't create extra files and don't rename it. Click **Deploy**.
+4. Go back to the Worker, open **Settings**, then **Variables and Secrets**, then **Add**:
+   - Type **Secret**, name `DEEPSEEK_API_KEY`, value: your DeepSeek key. Click **Deploy**.
+   - (Optional, after step 3 below) Type **Secret**, name `TURNSTILE_SECRET`, value: your Turnstile secret key.
+5. **Rate limits.** If **Settings > Bindings > Add binding** offers **Rate limiting**, add two bindings: `RATE_LIMIT_IP` with limit `10` per `60` seconds, and `RATE_LIMIT_GLOBAL` with limit `60` per `60` seconds. If your dashboard doesn't offer it, skip this step: the Worker then uses a built-in fallback with the same limits. The fallback is counted per Worker instance, so it is weaker, which makes Turnstile and a small DeepSeek balance more important.
+6. **Check it's running.** Open `https://dsa-handbook-ai.<your-subdomain>.workers.dev/chat` in your browser. You should see `{"error":"Origin not allowed."}`. That means the Worker is up and is refusing anything that isn't your site, which is correct.
+7. Continue with step 3 (Turnstile) and step 4 (repository variables) below. The Worker URL is the one from step 6, without `/chat`.
+
+Optional plain variables you can add under **Variables and Secrets** (type **Text**): `ALLOWED_ORIGINS` and `SITE_ORIGIN` if you move to a custom domain, `MAX_TOKENS` (default 1200), `DEEPSEEK_MODEL` (default `deepseek-flash`).
+
+To update a dashboard-deployed Worker after the code changes, paste the new `worker/dashboard/worker.js` again and click **Deploy**. Your secrets stay in place.
+
 ### 3. (Recommended) Turn on Turnstile
 
 1. In the Cloudflare dashboard, open **Turnstile** and **Add widget**. Hostname: `anujkumarpateldev.github.io`. Widget mode: **Invisible**.
@@ -92,6 +110,8 @@ npx astro preview                # http://localhost:4321/dsa-handbook/
 The Worker fetches lesson text from `SITE_ORIGIN`, so the local preview has to be running. `npm run dev` for the site also works, but the Worker reads the built HTML, so `astro preview` is closer to production.
 
 Unit tests for the Worker's validation and streaming code: `cd worker && npm test` (also run in CI).
+
+After changing anything in `worker/src`, run `cd worker && npm run bundle` to regenerate `worker/dashboard/worker.js`. CI fails if the bundle is out of date.
 
 ## Operating it
 

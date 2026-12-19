@@ -41,6 +41,12 @@ jobs:
           PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
       - name: Test AI worker helpers
         run: node --test worker/test/*.test.js
+      - name: Check the dashboard copy of the worker is up to date
+        working-directory: worker
+        run: |
+          npm ci
+          npm run bundle
+          git diff --exit-code dashboard/worker.js || (echo "Run 'cd worker && npm run bundle' and commit worker/dashboard/worker.js" && exit 1)
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
