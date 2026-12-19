@@ -23,8 +23,33 @@ import {
   validateBody,
 } from './lib.js';
 
+// Defaults so the Worker also runs when pasted into the Cloudflare dashboard
+// without wrangler.toml. Variables set in the dashboard or wrangler.toml win.
+const DEFAULTS = {
+  ALLOWED_ORIGINS: 'https://anujkumarpateldev.github.io',
+  SITE_ORIGIN: 'https://anujkumarpateldev.github.io',
+  SITE_BASE_PATH: '/dsa-handbook/',
+};
+
+// Fallback limits used only when the rate-limit bindings are missing
+// (for example a dashboard-only deploy). Counted per Worker instance, so they
+// are weaker than the bindings, but still stop a single client hammering it.
+const FALLBACK_IP_LIMIT = 10; // per IP per minute
+const FALLBACK_GLOBAL_LIMIT = 60; // per instance per minute
+const hits = new Map();
+function fallbackLimit(key, limit) {
+  const now = Date.now();
+  const recent = (hits.get(key) || []).filter((t) => now - t < 60_000);
+  if (recent.length >= limit) return false;
+  recent.push(now);
+  hits.set(key, recent);
+  if (hits.size > 5000) hits.clear();
+  return true;
+}
+
 export default {
   async fetch(request, env, ctx) {
+    env = { ...DEFAULTS, ...env };
     const origin = (request.headers.get('Origin') || '').replace(/\/$/, '');
     const allowed = parseOrigins(env.ALLOWED_ORIGINS);
     const originOk = allowed.has(origin);
@@ -42,16 +67,16 @@ export default {
     }
     if (!env.DEEPSEEK_API_KEY) return json(500, { error: 'The assistant is not configured yet.' });
 
-    // Rate limits (bindings are absent in some local setups; then skip).
+    // Rate limits: Cloudflare bindings when configured, else the in-memory fallback.
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-    if (env.RATE_LIMIT_IP) {
-      const { success } = await env.RATE_LIMIT_IP.limit({ key: `ip:${ip}` });
-      if (!success) return json(429, { error: 'Too many requests. Wait a minute and try again.' });
-    }
-    if (env.RATE_LIMIT_GLOBAL) {
-      const { success } = await env.RATE_LIMIT_GLOBAL.limit({ key: 'global' });
-      if (!success) return json(429, { error: 'The assistant is busy. Try again in a minute.' });
-    }
+    const ipOk = env.RATE_LIMIT_IP
+      ? (await env.RATE_LIMIT_IP.limit({ key: `ip:${ip}` })).success
+      : fallbackLimit(`ip:${ip}`, FALLBACK_IP_LIMIT);
+    if (!ipOk) return json(429, { error: 'Too many requests. Wait a minute and try again.' });
+    const globalOk = env.RATE_LIMIT_GLOBAL
+      ? (await env.RATE_LIMIT_GLOBAL.limit({ key: 'global' })).success
+      : fallbackLimit('global', FALLBACK_GLOBAL_LIMIT);
+    if (!globalOk) return json(429, { error: 'The assistant is busy. Try again in a minute.' });
 
     // Body: size-capped JSON.
     const raw = await request.text();
