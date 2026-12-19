@@ -1,0 +1,17 @@
+# In the app's GitHub Pages workflow (.github/workflows/*.yml), pass the
+# public values to the build step from REPOSITORY VARIABLES (not secrets):
+# Settings > Secrets and variables > Actions > Variables tab.
+#
+#   AI_WORKER_URL       https://my-app-ai.YOUR-SUBDOMAIN.workers.dev
+#   TURNSTILE_SITE_KEY  (optional) the Turnstile site key
+#
+# Use the prefix your framework exposes to client code:
+#   Astro: PUBLIC_   Vite: VITE_   Next.js: NEXT_PUBLIC_   Create React App: REACT_APP_
+#
+# The DeepSeek key is NEVER set here. It lives only in the Cloudflare Worker.
+
+      - name: Build site
+        run: npm run build
+        env:
+          PUBLIC_AI_WORKER_URL: ${{ vars.AI_WORKER_URL }}
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
