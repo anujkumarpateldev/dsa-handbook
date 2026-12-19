@@ -1,0 +1,9 @@
+---
+/** Starlight Footer plus the AI assistant chat panel (when configured). */
+import Default from '@astrojs/starlight/components/Footer.astro';
+import AiAssistant from '../AiAssistant.astro';
+const isSplash = Astro.locals.starlightRoute?.entry?.data?.template === 'splash';
+---
+
+<Default />
+{!isSplash && <AiAssistant />}

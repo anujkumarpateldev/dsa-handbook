@@ -1,0 +1,6 @@
+# Copy to .dev.vars for `npm run dev` (local only, git-ignored). Never commit real keys.
+DEEPSEEK_API_KEY=sk-your-key-here
+# Uncomment to also require Turnstile locally (Cloudflare's always-pass test secret):
+# TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+ALLOWED_ORIGINS=http://localhost:4321
+SITE_ORIGIN=http://localhost:4321

@@ -33,6 +33,14 @@ jobs:
       - run: npm ci
       - name: Build site
         run: npm run build
+        env:
+          # Public values (not secrets): set them under Settings > Secrets and
+          # variables > Actions > Variables. The AI assistant stays hidden until
+          # AI_WORKER_URL is set. See docs/ai-assistant.md.
+          PUBLIC_AI_WORKER_URL: ${{ vars.AI_WORKER_URL }}
+          PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
+      - name: Test AI worker helpers
+        run: node --test worker/test/*.test.js
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'pull_request'
         with:
