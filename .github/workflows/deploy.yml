@@ -41,6 +41,8 @@ jobs:
           PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.TURNSTILE_SITE_KEY }}
       - name: Test AI worker helpers
         run: node --test worker/test/*.test.js
+      - name: Test AI assistant kit worker
+        run: node --test ai-assistant-kit/test/*.test.js
       - name: Check the dashboard copy of the worker is up to date
         working-directory: worker
         run: |

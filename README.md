@@ -31,6 +31,7 @@ src/components/AiAssistant.astro AI study assistant: "Explain with AI" and chat 
 src/components/overrides/        Starlight PageTitle/Footer overrides that add the assistant
 worker/                    Cloudflare Worker that proxies DeepSeek (holds the API key)
 docs/ai-assistant.md       How to deploy and secure the AI assistant
+ai-assistant-kit/          Copy-and-adapt kit (worker.js + chat widget + guides) for adding the assistant to other apps
 code/java/src/             Java implementations (package dsa.<topic>.<module>)
 code/java/test/            Dependency-free tests for every implementation
 scripts/test-java.sh       Compiles and runs all Java tests
@@ -39,7 +40,7 @@ astro.config.mjs           Site config and sidebar
 
 ## AI study assistant
 
-Each lesson can show an **Explain with AI** button and an **Ask AI** chat panel that answer questions using the lesson as context. It runs through a Cloudflare Worker so the DeepSeek API key never reaches the browser or this repo. It stays hidden until you deploy the Worker and set the `AI_WORKER_URL` repository variable. See [docs/ai-assistant.md](docs/ai-assistant.md).
+Each lesson can show an **Explain with AI** button and an **Ask AI** chat panel that answer questions using the lesson as context. It runs through a Cloudflare Worker so the DeepSeek API key never reaches the browser or this repo. It stays hidden until you deploy the Worker and set the `AI_WORKER_URL` repository variable. See [docs/ai-assistant.md](docs/ai-assistant.md). To add the same chat to another app, with its own key and Worker, use [ai-assistant-kit/](ai-assistant-kit/README.md).
 
 ## Running locally
 
