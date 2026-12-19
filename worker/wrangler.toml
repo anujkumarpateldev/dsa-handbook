@@ -10,6 +10,9 @@ main = "src/index.js"
 compatibility_date = "2026-12-01"
 
 [vars]
+# To serve several sites from this Worker, set SITES (a JSON array) instead of
+# the three site variables below. See docs/reusable-ai-assistant.md and
+# sites.example.json.
 # Browsers on these origins may call the Worker (comma-separated, exact match).
 ALLOWED_ORIGINS = "https://anujkumarpateldev.github.io"
 # The Worker only answers about pages under this site and path prefix.

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BadRequest, buildMessages, looseText, normalisePath, parseOrigins, toClientStream, validateBody } from '../src/lib.js';
+import { BadRequest, allOrigins, buildMessages, findSite, looseText, normalisePath, parseOrigins, parseSites, toClientStream, validateBody } from '../src/lib.js';
 
 const BASE = '/dsa-handbook/';
 
@@ -83,4 +83,46 @@ test('toClientStream forwards only text deltas', async () => {
   });
   const out = await new Response(toClientStream(body)).text();
   assert.equal(out, 'data: {"t":"Hel"}\n\ndata: {"t":"lo"}\n\ndata: [DONE]\n\n');
+});
+
+test('parseSites falls back to the DSA Handbook and honours the old single-site variables', () => {
+  const [def] = parseSites({});
+  assert.equal(def.basePath, '/dsa-handbook/');
+  assert.deepEqual(def.origins, ['https://anujkumarpateldev.github.io']);
+  const [local] = parseSites({ ALLOWED_ORIGINS: 'http://localhost:4321', SITE_ORIGIN: 'http://localhost:4321' });
+  assert.deepEqual(local.origins, ['http://localhost:4321']);
+  assert.equal(local.siteOrigin, 'http://localhost:4321');
+});
+
+test('one Worker serves several sites, matched by origin and path', () => {
+  const sites = parseSites({
+    SITES: JSON.stringify([
+      { name: 'DSA', siteOrigin: 'https://me.github.io', basePath: '/dsa-handbook/', contentSelector: '.sl-markdown-content' },
+      { name: 'Recipes', siteOrigin: 'https://me.github.io', basePath: '/recipes' },
+      { name: 'Blog', siteOrigin: 'https://blog.example.com', basePath: '/' },
+    ]),
+  });
+  assert.deepEqual([...allOrigins(sites)].sort(), ['https://blog.example.com', 'https://me.github.io']);
+  assert.equal(findSite(sites, 'https://me.github.io', '/recipes/soup/').site.name, 'Recipes');
+  assert.equal(findSite(sites, 'https://me.github.io', '/dsa-handbook/trees/').site.name, 'DSA');
+  assert.equal(findSite(sites, 'https://me.github.io', '/other-app/'), null);
+  assert.equal(findSite(sites, 'https://blog.example.com', '/post/1/').site.name, 'Blog');
+  // An origin can't use another origin's site.
+  assert.equal(findSite(sites, 'https://blog.example.com', '/recipes/soup/').site.name, 'Blog');
+  assert.equal(findSite(sites, 'https://evil.example', '/post/1/'), null);
+  assert.equal(sites[1].contentSelector, 'main');
+});
+
+test('parseSites rejects bad config', () => {
+  assert.throws(() => parseSites({ SITES: 'not json' }));
+  assert.throws(() => parseSites({ SITES: '[]' }));
+  assert.throws(() => parseSites({ SITES: '[{"siteOrigin":"me.github.io"}]' }));
+  assert.throws(() => parseSites({ SITES: '[{"siteOrigin":"https://me.github.io","contentSelector":"main, article"}]' }));
+});
+
+test('system prompt uses the site description', () => {
+  const [site] = parseSites({ SITES: '[{"name":"Recipes","about":"a cooking site.","siteOrigin":"https://me.github.io"}]' });
+  const msgs = buildMessages({ site, pageTitle: 'Soup', pageText: 'Boil water.', mode: 'explain', selection: '', messages: [] });
+  assert.match(msgs[0].content, /inside Recipes, a cooking site/);
+  assert.match(msgs[0].content, /Only help with the subject of Recipes/);
 });

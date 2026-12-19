@@ -2,6 +2,8 @@
 
 Every lesson can have an **Explain with AI** button under its title, an **Ask AI** chat panel in the corner, and an **Explain selection** bubble when you highlight text. Answers come from DeepSeek and use the current lesson as context.
 
+Want the same assistant on your other GitHub Pages sites? See [reusable-ai-assistant.md](reusable-ai-assistant.md): one Worker can serve them all.
+
 The feature stays hidden until you finish the steps below, so merging the code changes nothing on the live site.
 
 ## How it works

@@ -1,0 +1,18 @@
+[
+  {
+    "name": "DSA Handbook",
+    "about": "a site that teaches data structures and algorithms for senior and principal software engineer interviews. Use Java for code unless the learner asks for another language. When useful, mention time and space complexity and the interview angle.",
+    "topics": "data structures, algorithms, maths for computer science, system design and software interviews",
+    "siteOrigin": "https://anujkumarpateldev.github.io",
+    "basePath": "/dsa-handbook/",
+    "contentSelector": ".sl-markdown-content",
+    "explainPrompt": "Explain this lesson for interview preparation: the core idea in two or three sentences, the key points as a short list, a small worked example, complexity, and two likely interview questions."
+  },
+  {
+    "name": "My Other App",
+    "about": "a site about <what this app teaches or does>.",
+    "siteOrigin": "https://anujkumarpateldev.github.io",
+    "basePath": "/my-other-app/",
+    "contentSelector": "main"
+  }
+]

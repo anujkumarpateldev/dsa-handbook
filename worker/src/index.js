@@ -1,4 +1,6 @@
-// DSA Handbook AI proxy (Cloudflare Worker).
+// AI page assistant proxy (Cloudflare Worker) for one or more static sites,
+// such as GitHub Pages. Built for the DSA Handbook; see
+// docs/reusable-ai-assistant.md to serve other sites from the same Worker.
 //
 // The browser sends { path, mode, selection?, messages?, turnstileToken? }.
 // The Worker:
@@ -14,22 +16,16 @@
 import {
   BadRequest,
   LIMITS,
+  allOrigins,
   buildMessages,
   cleanText,
   corsHeaders,
+  findSite,
   looseText,
-  parseOrigins,
+  parseSites,
   toClientStream,
   validateBody,
 } from './lib.js';
-
-// Defaults so the Worker also runs when pasted into the Cloudflare dashboard
-// without wrangler.toml. Variables set in the dashboard or wrangler.toml win.
-const DEFAULTS = {
-  ALLOWED_ORIGINS: 'https://anujkumarpateldev.github.io',
-  SITE_ORIGIN: 'https://anujkumarpateldev.github.io',
-  SITE_BASE_PATH: '/dsa-handbook/',
-};
 
 // Fallback limits used only when the rate-limit bindings are missing
 // (for example a dashboard-only deploy). Counted per Worker instance, so they
@@ -49,10 +45,15 @@ function fallbackLimit(key, limit) {
 
 export default {
   async fetch(request, env, ctx) {
-    env = { ...DEFAULTS, ...env };
+    let sites;
+    try {
+      sites = parseSites(env);
+    } catch (err) {
+      console.log('config error', err.message);
+      return new Response(JSON.stringify({ error: 'The assistant is misconfigured.' }), { status: 500 });
+    }
     const origin = (request.headers.get('Origin') || '').replace(/\/$/, '');
-    const allowed = parseOrigins(env.ALLOWED_ORIGINS);
-    const originOk = allowed.has(origin);
+    const originOk = allOrigins(sites).has(origin);
     const cors = originOk ? corsHeaders(origin) : {};
     const json = (status, obj) =>
       new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', ...cors } });
@@ -83,10 +84,15 @@ export default {
     if (raw.length > LIMITS.bodyBytes) return json(413, { error: 'Request too large.' });
     let input;
     try {
-      input = validateBody(JSON.parse(raw), env.SITE_BASE_PATH || '/');
+      input = validateBody(JSON.parse(raw));
     } catch (err) {
       return json(400, { error: err instanceof BadRequest ? err.message : 'Invalid JSON.' });
     }
+    // The page must belong to a site that this Origin is allowed to use.
+    const match = findSite(sites, origin, input.path);
+    if (!match) return json(404, { error: 'Unknown page.' });
+    const { site } = match;
+    input.path = match.path;
 
     // Bot check.
     if (env.TURNSTILE_SECRET) {
@@ -97,9 +103,9 @@ export default {
     // Lesson text, fetched from the real site.
     let page;
     try {
-      page = await fetchLesson(env.SITE_ORIGIN, input.path);
+      page = await fetchPage(site, input.path);
     } catch {
-      return json(502, { error: 'Could not load this lesson.' });
+      return json(502, { error: 'Could not load this page.' });
     }
     if (!page) return json(404, { error: 'Unknown page.' });
 
@@ -113,7 +119,7 @@ export default {
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${env.DEEPSEEK_API_KEY}` },
       body: JSON.stringify({
         model: env.DEEPSEEK_MODEL || 'deepseek-flash',
-        messages: buildMessages({ pageTitle: page.title, pageText: page.text, ...input }),
+        messages: buildMessages({ site, pageTitle: page.title, pageText: page.text, ...input }),
         max_tokens: Math.min(Number(env.MAX_TOKENS) || 1200, 4000),
         temperature: 0.3,
         stream: true,
@@ -154,9 +160,10 @@ async function verifyTurnstile(secret, token, ip) {
   }
 }
 
-/** Fetches a published lesson and extracts its title and readable text. Returns null on 404. */
-async function fetchLesson(siteOrigin, path) {
-  const res = await fetch(new URL(path, siteOrigin).toString(), {
+/** Fetches a published page and extracts its title and readable text. Returns null on 404. */
+async function fetchPage(site, path) {
+  const root = site.contentSelector;
+  const res = await fetch(new URL(path, site.siteOrigin).toString(), {
     cf: { cacheTtl: 600, cacheEverything: true },
     redirect: 'follow',
   });
@@ -170,7 +177,7 @@ async function fetchLesson(siteOrigin, path) {
   // Text inside these is not lesson content (widget scripts, icons, copy buttons,
   // "Section titled" screen-reader labels).
   for (const tag of ['script', 'style', 'svg', 'button', 'a.sl-anchor-link', '.sr-only']) {
-    rewriter.on(`.sl-markdown-content ${tag}`, {
+    rewriter.on(`${root} ${tag}`, {
       element(el) {
         skip++;
         el.onEndTag(() => void skip--);
@@ -179,13 +186,13 @@ async function fetchLesson(siteOrigin, path) {
   }
   // Block elements start a new line, so paragraphs and code lines don't run together.
   for (const tag of ['p', 'li', 'h2', 'h3', 'h4', 'h5', 'h6', 'pre', 'tr', 'br', 'blockquote', 'div.ec-line', 'summary', 'figcaption']) {
-    rewriter.on(`.sl-markdown-content ${tag}`, {
+    rewriter.on(`${root} ${tag}`, {
       element() {
         text += '\n';
       },
     });
   }
-  rewriter.on('.sl-markdown-content', {
+  rewriter.on(root, {
     text(t) {
       if (!skip) text += t.text;
     },
@@ -193,7 +200,8 @@ async function fetchLesson(siteOrigin, path) {
   const rewritten = rewriter.transform(res);
   await rewritten.arrayBuffer();
 
-  title = cleanText(decodeEntities(title)).replace(/\s*\|\s*DSA Handbook\s*$/, '');
+  const suffix = new RegExp(`\\s*[|\\-–—]\\s*${site.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*$`, 'i');
+  title = cleanText(decodeEntities(title)).replace(suffix, '');
   text = cleanText(decodeEntities(text));
   if (!text) return null;
   return { title, text };

@@ -27,7 +27,8 @@ src/components/BTreeViz.astro    Interactive B-tree diagram
 src/components/TrieViz.astro     Interactive trie diagram
 src/components/SegTreeViz.astro  Interactive segment tree diagram
 src/components/JavaSource.astro  Embeds Java from code/java/src into lessons
-src/components/AiAssistant.astro AI study assistant: "Explain with AI" and chat panel
+src/components/AiAssistant.astro Loads the AI assistant widget with Starlight colours
+public/ai-assistant.js     Drop-in AI assistant widget (reusable on any static site)
 src/components/overrides/        Starlight PageTitle/Footer overrides that add the assistant
 worker/                    Cloudflare Worker that proxies DeepSeek (holds the API key)
 docs/ai-assistant.md       How to deploy and secure the AI assistant
@@ -39,7 +40,7 @@ astro.config.mjs           Site config and sidebar
 
 ## AI study assistant
 
-Each lesson can show an **Explain with AI** button and an **Ask AI** chat panel that answer questions using the lesson as context. It runs through a Cloudflare Worker so the DeepSeek API key never reaches the browser or this repo. It stays hidden until you deploy the Worker and set the `AI_WORKER_URL` repository variable. See [docs/ai-assistant.md](docs/ai-assistant.md).
+Each lesson can show an **Explain with AI** button and an **Ask AI** chat panel that answer questions using the lesson as context. It runs through a Cloudflare Worker so the DeepSeek API key never reaches the browser or this repo. It stays hidden until you deploy the Worker and set the `AI_WORKER_URL` repository variable. See [docs/ai-assistant.md](docs/ai-assistant.md). To reuse it on other GitHub Pages sites, see [docs/reusable-ai-assistant.md](docs/reusable-ai-assistant.md).
 
 ## Running locally
 
