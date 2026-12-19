@@ -27,6 +27,12 @@ export default defineConfig({
       },
       lastUpdated: true,
       customCss: ['./src/styles/custom.css'],
+      // AI study assistant ("Explain with AI" + chat). Hidden unless
+      // PUBLIC_AI_WORKER_URL is set at build time. See docs/ai-assistant.md.
+      components: {
+        PageTitle: './src/components/overrides/PageTitle.astro',
+        Footer: './src/components/overrides/Footer.astro',
+      },
       sidebar: [
         {
           label: 'Start here',

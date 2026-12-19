@@ -1,0 +1,40 @@
+# Cloudflare Worker that lets the DSA Handbook talk to DeepSeek without
+# exposing the API key. Deploy guide: ../docs/ai-assistant.md
+#
+# Nothing secret belongs in this file. Secrets are set with:
+#   npx wrangler secret put DEEPSEEK_API_KEY
+#   npx wrangler secret put TURNSTILE_SECRET   (optional)
+
+name = "dsa-handbook-ai"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Browsers on these origins may call the Worker (comma-separated, exact match).
+ALLOWED_ORIGINS = "https://anujkumarpateldev.github.io"
+# The Worker only answers about pages under this site and path prefix.
+SITE_ORIGIN = "https://anujkumarpateldev.github.io"
+SITE_BASE_PATH = "/dsa-handbook/"
+# DeepSeek settings, fixed on the server so callers can't change them.
+DEEPSEEK_BASE_URL = "https://api.deepseek.com"
+DEEPSEEK_MODEL = "deepseek-flash"
+MAX_TOKENS = "1200"
+
+# Per-visitor limit: 10 requests a minute per IP address.
+[[ratelimits]]
+name = "RATE_LIMIT_IP"
+namespace_id = "7301"
+
+  [ratelimits.simple]
+  limit = 10
+  period = 60
+
+# Whole-site limit: 60 requests a minute across all visitors (per Cloudflare
+# location). A backstop against a botnet running up your DeepSeek bill.
+[[ratelimits]]
+name = "RATE_LIMIT_GLOBAL"
+namespace_id = "7302"
+
+  [ratelimits.simple]
+  limit = 60
+  period = 60

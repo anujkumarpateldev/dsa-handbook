@@ -1,0 +1,51 @@
+---
+/**
+ * Starlight PageTitle plus an "Explain with AI" button under the title.
+ * The button only appears when the AI assistant is configured
+ * (PUBLIC_AI_WORKER_URL set at build time). See docs/ai-assistant.md.
+ */
+import Default from '@astrojs/starlight/components/PageTitle.astro';
+const enabled = Boolean(import.meta.env.PUBLIC_AI_WORKER_URL);
+const isSplash = Astro.locals.starlightRoute?.entry?.data?.template === 'splash';
+---
+
+<Default />
+{enabled && !isSplash && (
+  <div class="ai-title-actions">
+    <button type="button" class="ai-explain-page" data-ai-explain>
+      <span aria-hidden="true">✨</span> Explain with AI
+    </button>
+    <span class="ai-hint">or highlight any text to ask about it</span>
+  </div>
+)}
+
+<style>
+  .ai-title-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin-top: 0.75rem;
+  }
+  .ai-explain-page {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.35rem 0.85rem;
+    border: 1px solid var(--sl-color-accent);
+    border-radius: 999px;
+    background: var(--sl-color-accent-low);
+    color: var(--sl-color-white);
+    font: inherit;
+    font-size: var(--sl-text-sm);
+    cursor: pointer;
+  }
+  .ai-explain-page:hover {
+    background: var(--sl-color-accent);
+    color: var(--sl-color-black);
+  }
+  .ai-hint {
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+</style>

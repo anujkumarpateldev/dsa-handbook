@@ -1,0 +1,653 @@
+---
+/**
+ * AI study assistant: a floating "Ask AI" button and chat panel that answers
+ * questions about the current lesson, plus "Explain with AI" for the whole
+ * page or for highlighted text.
+ *
+ * The browser never sees the DeepSeek key. It only talks to our Cloudflare
+ * Worker (worker/), which holds the key as a secret, checks the origin,
+ * rate-limits, optionally verifies Turnstile and fetches the lesson text
+ * itself. See docs/ai-assistant.md.
+ *
+ * Build-time config (both public, safe to expose):
+ *   PUBLIC_AI_WORKER_URL       e.g. https://dsa-handbook-ai.<you>.workers.dev
+ *   PUBLIC_TURNSTILE_SITE_KEY  optional; enables the invisible bot check
+ * Nothing renders when PUBLIC_AI_WORKER_URL is unset.
+ */
+const workerUrl = (import.meta.env.PUBLIC_AI_WORKER_URL || '').replace(/\/$/, '');
+const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
+---
+
+{workerUrl && (
+  <ai-assistant data-worker={workerUrl} data-turnstile={turnstileSiteKey}>
+    <button type="button" class="ai-fab" data-ai-open aria-haspopup="dialog" aria-expanded="false">
+      <span aria-hidden="true">✨</span> Ask AI
+    </button>
+
+    <button type="button" class="ai-selection-btn" data-ai-selection hidden>
+      <span aria-hidden="true">✨</span> Explain selection
+    </button>
+
+    <section class="ai-panel" role="dialog" aria-label="AI study assistant" hidden>
+      <header class="ai-header">
+        <strong>AI study assistant</strong>
+        <span class="ai-sub">Answers use this lesson as context</span>
+        <button type="button" class="ai-icon-btn" data-ai-clear title="Clear chat" aria-label="Clear chat">⟲</button>
+        <button type="button" class="ai-icon-btn" data-ai-close title="Close" aria-label="Close">✕</button>
+      </header>
+
+      <div class="ai-log" aria-live="polite">
+        <p class="ai-empty">
+          Ask anything about this lesson, for example “Why is this O(log n)?” or “Give me a follow-up interview question”.
+        </p>
+      </div>
+
+      <div class="ai-quote" hidden>
+        <span class="ai-quote-text"></span>
+        <button type="button" class="ai-icon-btn" data-ai-unquote aria-label="Remove highlighted text">✕</button>
+      </div>
+
+      <form class="ai-form">
+        <textarea rows="2" maxlength="1000" placeholder="Ask about this page…" aria-label="Your question"></textarea>
+        <button type="submit" class="ai-send">Send</button>
+      </form>
+      <div class="ai-turnstile"></div>
+      <p class="ai-note">AI answers can be wrong. Check them against the lesson.</p>
+    </section>
+  </ai-assistant>
+)}
+
+<script>
+  type Msg = { role: 'user' | 'assistant'; content: string };
+
+  const MAX_SELECTION = 2000;
+
+  class AiAssistant extends HTMLElement {
+    worker = '';
+    siteKey = '';
+    messages: Msg[] = [];
+    selection = '';
+    busy = false;
+    storageKey = '';
+    turnstileWidget: string | null = null;
+    turnstileReady: Promise<void> | null = null;
+    pendingToken: ((t: string) => void) | null = null;
+
+    panel!: HTMLElement;
+    log!: HTMLElement;
+    input!: HTMLTextAreaElement;
+    sendBtn!: HTMLButtonElement;
+    fab!: HTMLButtonElement;
+    quote!: HTMLElement;
+    selBtn!: HTMLButtonElement;
+
+    connectedCallback() {
+      // Live directly under <body> so the fixed panel isn't trapped in the
+      // content column's stacking context (moving re-runs this callback).
+      if (this.parentElement !== document.body) {
+        document.body.append(this);
+        return;
+      }
+      if (this.panel) return;
+      this.worker = this.dataset.worker || '';
+      this.siteKey = this.dataset.turnstile || '';
+      this.storageKey = `ai-chat:${location.pathname}`;
+      this.panel = this.querySelector('.ai-panel')!;
+      this.log = this.querySelector('.ai-log')!;
+      this.input = this.querySelector('textarea')!;
+      this.sendBtn = this.querySelector('.ai-send')!;
+      this.fab = this.querySelector('[data-ai-open]')!;
+      this.quote = this.querySelector('.ai-quote')!;
+      this.selBtn = this.querySelector('[data-ai-selection]')!;
+
+      this.fab.addEventListener('click', () => this.toggle());
+      this.querySelector('[data-ai-close]')!.addEventListener('click', () => this.toggle(false));
+      this.querySelector('[data-ai-clear]')!.addEventListener('click', () => this.clear());
+      this.querySelector('[data-ai-unquote]')!.addEventListener('click', () => this.setSelection(''));
+      this.querySelector('form')!.addEventListener('submit', (e) => {
+        e.preventDefault();
+        this.ask();
+      });
+      this.input.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+          e.preventDefault();
+          this.ask();
+        }
+      });
+      this.panel.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') this.toggle(false);
+      });
+
+      document.querySelectorAll<HTMLButtonElement>('[data-ai-explain]').forEach((b) =>
+        b.addEventListener('click', () => this.explain('')),
+      );
+
+      // "Explain selection" bubble for text highlighted inside the lesson.
+      document.addEventListener('selectionchange', () => this.onSelectionChange());
+      this.selBtn.addEventListener('mousedown', (e) => e.preventDefault()); // keep the selection
+      this.selBtn.addEventListener('click', () => {
+        const text = this.currentSelection();
+        this.selBtn.hidden = true;
+        if (text) this.explain(text);
+      });
+      window.addEventListener('scroll', () => (this.selBtn.hidden = true), { passive: true });
+
+      this.restore();
+    }
+
+    // ---------- panel ----------
+
+    toggle(open = this.panel.hidden) {
+      this.panel.hidden = !open;
+      this.fab.setAttribute('aria-expanded', String(open));
+      this.fab.hidden = open;
+      if (open) {
+        this.loadTurnstile();
+        this.input.focus();
+      } else {
+        this.fab.focus();
+      }
+    }
+
+    clear() {
+      if (this.busy) return;
+      this.messages = [];
+      this.save();
+      this.log.replaceChildren(this.emptyNote());
+      this.setSelection('');
+    }
+
+    emptyNote() {
+      const p = document.createElement('p');
+      p.className = 'ai-empty';
+      p.textContent = 'Ask anything about this lesson.';
+      return p;
+    }
+
+    setSelection(text: string) {
+      this.selection = text;
+      this.quote.hidden = !text;
+      this.quote.querySelector('.ai-quote-text')!.textContent = text ? `“${text.length > 160 ? text.slice(0, 160) + '…' : text}”` : '';
+    }
+
+    // ---------- selection bubble ----------
+
+    currentSelection() {
+      const sel = document.getSelection();
+      if (!sel || sel.isCollapsed || sel.rangeCount === 0) return '';
+      const content = document.querySelector('.sl-markdown-content');
+      const range = sel.getRangeAt(0);
+      if (!content || !content.contains(range.commonAncestorContainer)) return '';
+      return sel.toString().trim().slice(0, MAX_SELECTION);
+    }
+
+    onSelectionChange() {
+      const text = this.currentSelection();
+      if (!text || text.length < 3) {
+        this.selBtn.hidden = true;
+        return;
+      }
+      const rect = document.getSelection()!.getRangeAt(0).getBoundingClientRect();
+      this.selBtn.hidden = false;
+      const top = Math.max(8, rect.top - this.selBtn.offsetHeight - 8);
+      const left = Math.min(window.innerWidth - this.selBtn.offsetWidth - 8, Math.max(8, rect.left + rect.width / 2 - this.selBtn.offsetWidth / 2));
+      this.selBtn.style.top = `${top}px`;
+      this.selBtn.style.left = `${left}px`;
+    }
+
+    // ---------- Turnstile ----------
+
+    loadTurnstile() {
+      if (!this.siteKey || this.turnstileReady) return this.turnstileReady;
+      this.turnstileReady = new Promise<void>((resolve, reject) => {
+        const w = window as any;
+        const render = () => {
+          this.turnstileWidget = w.turnstile.render(this.querySelector('.ai-turnstile'), {
+            sitekey: this.siteKey,
+            execution: 'execute',
+            appearance: 'interaction-only',
+            callback: (token: string) => {
+              this.pendingToken?.(token);
+              this.pendingToken = null;
+            },
+            'error-callback': () => {
+              this.pendingToken?.('');
+              this.pendingToken = null;
+            },
+          });
+          resolve();
+        };
+        if (w.turnstile) return render();
+        const s = document.createElement('script');
+        s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+        s.async = true;
+        s.onload = render;
+        s.onerror = () => reject(new Error('Could not load the bot check.'));
+        document.head.append(s);
+      });
+      return this.turnstileReady;
+    }
+
+    /** Turnstile tokens are single-use, so get a fresh one for every request. */
+    async turnstileToken(): Promise<string> {
+      if (!this.siteKey) return '';
+      await this.loadTurnstile();
+      const w = window as any;
+      return new Promise((resolve) => {
+        this.pendingToken = resolve;
+        w.turnstile.reset(this.turnstileWidget);
+        w.turnstile.execute(this.turnstileWidget);
+      });
+    }
+
+    // ---------- asking ----------
+
+    explain(selection: string) {
+      if (this.panel.hidden) this.toggle(true);
+      this.setSelection('');
+      const label = selection ? `Explain: “${selection.length > 200 ? selection.slice(0, 200) + '…' : selection}”` : 'Explain this page';
+      this.send({ mode: 'explain', selection }, label);
+    }
+
+    ask() {
+      const q = this.input.value.trim();
+      if (!q || this.busy) return;
+      this.input.value = '';
+      const selection = this.selection;
+      this.setSelection('');
+      this.messages.push({ role: 'user', content: q });
+      this.send({ mode: 'chat', selection, messages: this.messages.slice(-10) }, selection ? `${q}\n\n(about: “${selection.length > 120 ? selection.slice(0, 120) + '…' : selection}”)` : q);
+    }
+
+    async send(payload: { mode: 'chat' | 'explain'; selection?: string; messages?: Msg[] }, label: string) {
+      if (this.busy) return;
+      this.busy = true;
+      this.sendBtn.disabled = true;
+      this.log.querySelector('.ai-empty')?.remove();
+
+      this.bubble('user', label);
+      const out = this.bubble('assistant', '');
+      out.classList.add('ai-typing');
+      let answer = '';
+      let frame = 0;
+      const paint = () => {
+        frame = 0;
+        renderMarkdown(out, answer);
+        this.log.scrollTop = this.log.scrollHeight;
+      };
+
+      try {
+        const turnstileToken = await this.turnstileToken();
+        const res = await fetch(`${this.worker}/chat`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ path: location.pathname, turnstileToken, ...payload }),
+        });
+        if (!res.ok || !res.body) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.error || `Request failed (${res.status}).`);
+        }
+        const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+        let buf = '';
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buf += value;
+          const events = buf.split('\n\n');
+          buf = events.pop() || '';
+          for (const ev of events) {
+            const data = ev.replace(/^data: ?/, '');
+            if (data === '[DONE]') continue;
+            try {
+              answer += JSON.parse(data).t || '';
+            } catch {}
+          }
+          if (!frame) frame = requestAnimationFrame(paint);
+        }
+        if (!answer) throw new Error('No answer came back. Try again.');
+        cancelAnimationFrame(frame);
+        paint();
+        // An explanation joins the history so follow-up questions have it.
+        if (payload.mode === 'explain') this.messages.push({ role: 'user', content: label });
+        this.messages.push({ role: 'assistant', content: answer });
+        this.save();
+      } catch (err) {
+        if (payload.mode === 'chat') this.messages.pop(); // drop the unanswered question
+        out.classList.add('ai-error');
+        out.textContent = err instanceof Error && err.message !== 'Failed to fetch' ? err.message : 'Could not reach the assistant. Check your connection and try again.';
+      } finally {
+        out.classList.remove('ai-typing');
+        this.busy = false;
+        this.sendBtn.disabled = false;
+        this.log.scrollTop = this.log.scrollHeight;
+      }
+    }
+
+    bubble(role: 'user' | 'assistant', text: string) {
+      const div = document.createElement('div');
+      div.className = `ai-msg ai-${role}`;
+      if (role === 'user') div.textContent = text;
+      else renderMarkdown(div, text);
+      this.log.append(div);
+      this.log.scrollTop = this.log.scrollHeight;
+      return div;
+    }
+
+    // ---------- per-page history (this tab only) ----------
+
+    save() {
+      try {
+        sessionStorage.setItem(this.storageKey, JSON.stringify(this.messages.slice(-20)));
+      } catch {}
+    }
+
+    restore() {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(this.storageKey) || '[]');
+        if (!Array.isArray(saved) || !saved.length) return;
+        this.messages = saved.filter((m) => m && (m.role === 'user' || m.role === 'assistant') && typeof m.content === 'string');
+        this.log.replaceChildren();
+        for (const m of this.messages) this.bubble(m.role, m.content);
+      } catch {}
+    }
+  }
+
+  /**
+   * Small, safe Markdown renderer: builds DOM nodes with textContent only,
+   * so nothing the model returns is ever parsed as HTML.
+   * Supports fenced code, headings, bullet/numbered lists, paragraphs,
+   * `inline code`, **bold** and *italic*.
+   */
+  function renderMarkdown(target: HTMLElement, md: string) {
+    const frag = document.createDocumentFragment();
+    const parts = md.split(/^```[^\n]*\n?/m);
+    parts.forEach((part, i) => {
+      if (i % 2 === 1) {
+        const pre = document.createElement('pre');
+        const code = document.createElement('code');
+        code.textContent = part.replace(/\n$/, '');
+        pre.append(code);
+        frag.append(pre);
+        return;
+      }
+      let list: HTMLElement | null = null;
+      let para: string[] = [];
+      const flushPara = () => {
+        if (para.length) {
+          const p = document.createElement('p');
+          inline(p, para.join(' '));
+          frag.append(p);
+          para = [];
+        }
+      };
+      for (const raw of part.split('\n')) {
+        const line = raw.trimEnd();
+        const bullet = line.match(/^\s*[-*+]\s+(.*)$/);
+        const numbered = line.match(/^\s*\d+[.)]\s+(.*)$/);
+        const heading = line.match(/^#{1,6}\s+(.*)$/);
+        if (bullet || numbered) {
+          flushPara();
+          const tag = bullet ? 'UL' : 'OL';
+          if (!list || list.tagName !== tag) {
+            list = document.createElement(tag.toLowerCase());
+            frag.append(list);
+          }
+          const li = document.createElement('li');
+          inline(li, (bullet || numbered)![1]);
+          list.append(li);
+        } else if (heading) {
+          flushPara();
+          list = null;
+          const h = document.createElement('p');
+          h.className = 'ai-h';
+          inline(h, heading[1]);
+          frag.append(h);
+        } else if (!line.trim()) {
+          flushPara();
+          list = null;
+        } else {
+          list = null;
+          para.push(line.trim());
+        }
+      }
+      flushPara();
+    });
+    target.replaceChildren(frag);
+  }
+
+  function inline(el: HTMLElement, text: string) {
+    const re = /(`[^`]+`|\*\*[^*]+\*\*|\*[^*\s][^*]*\*)/g;
+    let last = 0;
+    for (const m of text.matchAll(re)) {
+      if (m.index! > last) el.append(text.slice(last, m.index));
+      const tok = m[0];
+      const node = document.createElement(tok.startsWith('`') ? 'code' : tok.startsWith('**') ? 'strong' : 'em');
+      node.textContent = tok.startsWith('**') ? tok.slice(2, -2) : tok.slice(1, -1);
+      el.append(node);
+      last = m.index! + tok.length;
+    }
+    if (last < text.length) el.append(text.slice(last));
+  }
+
+  if (!customElements.get('ai-assistant')) customElements.define('ai-assistant', AiAssistant);
+</script>
+
+<style is:global>
+  ai-assistant .ai-fab {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 40;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.4em;
+    padding: 0.6rem 1rem;
+    border: none;
+    border-radius: 999px;
+    background: var(--sl-color-accent);
+    color: var(--sl-color-black);
+    font: inherit;
+    font-weight: 600;
+    box-shadow: var(--sl-shadow-md);
+    cursor: pointer;
+  }
+  ai-assistant .ai-fab[hidden] {
+    display: none;
+  }
+  ai-assistant .ai-selection-btn {
+    position: fixed;
+    z-index: 41;
+    padding: 0.3rem 0.7rem;
+    border: 1px solid var(--sl-color-accent);
+    border-radius: 999px;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    font: inherit;
+    font-size: var(--sl-text-xs);
+    box-shadow: var(--sl-shadow-md);
+    cursor: pointer;
+  }
+  ai-assistant .ai-selection-btn[hidden] {
+    display: none;
+  }
+
+  ai-assistant .ai-panel {
+    position: fixed;
+    right: 1.25rem;
+    bottom: 1.25rem;
+    z-index: 40;
+    display: flex;
+    flex-direction: column;
+    width: min(26rem, calc(100vw - 2.5rem));
+    height: min(36rem, calc(100vh - 6rem));
+    border: 1px solid var(--sl-color-hairline-light);
+    border-radius: 0.75rem;
+    background: var(--sl-color-bg);
+    box-shadow: var(--sl-shadow-lg);
+    font-size: var(--sl-text-sm);
+    overflow: hidden;
+  }
+  ai-assistant .ai-panel[hidden] {
+    display: none;
+  }
+  @media (max-width: 40rem) {
+    ai-assistant .ai-panel {
+      right: 0;
+      bottom: 0;
+      width: 100vw;
+      height: 80vh;
+      border-radius: 0.75rem 0.75rem 0 0;
+    }
+  }
+  ai-assistant .ai-header {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem;
+    border-bottom: 1px solid var(--sl-color-hairline-light);
+    background: var(--sl-color-bg-nav);
+  }
+  ai-assistant .ai-sub {
+    flex: 1;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+  }
+  ai-assistant .ai-icon-btn {
+    border: none;
+    background: none;
+    color: var(--sl-color-gray-2);
+    font: inherit;
+    cursor: pointer;
+    padding: 0.15rem 0.35rem;
+    border-radius: 0.25rem;
+  }
+  ai-assistant .ai-icon-btn:hover {
+    background: var(--sl-color-gray-6);
+  }
+  ai-assistant .ai-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 0.75rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.6rem;
+  }
+  ai-assistant .ai-empty {
+    color: var(--sl-color-gray-3);
+  }
+  ai-assistant .ai-msg {
+    max-width: 92%;
+    padding: 0.5rem 0.75rem;
+    border-radius: 0.6rem;
+    line-height: 1.5;
+    overflow-wrap: anywhere;
+  }
+  ai-assistant .ai-user {
+    align-self: flex-end;
+    background: var(--sl-color-accent-low);
+    white-space: pre-wrap;
+  }
+  ai-assistant .ai-assistant {
+    align-self: flex-start;
+    background: var(--sl-color-gray-6);
+  }
+  ai-assistant .ai-assistant p,
+  ai-assistant .ai-assistant ul,
+  ai-assistant .ai-assistant ol,
+  ai-assistant .ai-assistant pre {
+    margin: 0 0 0.5rem;
+  }
+  ai-assistant .ai-assistant :last-child {
+    margin-bottom: 0;
+  }
+  ai-assistant .ai-assistant ul,
+  ai-assistant .ai-assistant ol {
+    padding-inline-start: 1.2rem;
+  }
+  ai-assistant .ai-assistant .ai-h {
+    font-weight: 700;
+  }
+  ai-assistant .ai-assistant pre {
+    padding: 0.5rem;
+    overflow-x: auto;
+    border-radius: 0.35rem;
+    background: var(--sl-color-black);
+    font-size: var(--sl-text-xs);
+  }
+  ai-assistant .ai-assistant code {
+    font-family: var(--__sl-font-mono, monospace);
+  }
+  ai-assistant .ai-typing:empty::after {
+    content: '…';
+    animation: ai-blink 1s infinite;
+  }
+  @keyframes ai-blink {
+    50% {
+      opacity: 0.3;
+    }
+  }
+  ai-assistant .ai-error {
+    background: transparent;
+    border: 1px solid var(--sl-color-red);
+    color: var(--sl-color-red-high);
+  }
+  ai-assistant .ai-quote {
+    display: flex;
+    gap: 0.5rem;
+    align-items: flex-start;
+    margin: 0 0.75rem;
+    padding: 0.35rem 0.5rem;
+    border-left: 3px solid var(--sl-color-accent);
+    background: var(--sl-color-bg-nav);
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-2);
+  }
+  ai-assistant .ai-quote[hidden] {
+    display: none;
+  }
+  ai-assistant .ai-quote-text {
+    flex: 1;
+  }
+  ai-assistant .ai-form {
+    display: flex;
+    gap: 0.5rem;
+    padding: 0.6rem 0.75rem 0.25rem;
+  }
+  ai-assistant .ai-form textarea {
+    flex: 1;
+    resize: none;
+    padding: 0.4rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.4rem;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    font: inherit;
+  }
+  ai-assistant .ai-send {
+    align-self: stretch;
+    padding: 0 0.9rem;
+    border: none;
+    border-radius: 0.4rem;
+    background: var(--sl-color-accent);
+    color: var(--sl-color-black);
+    font: inherit;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  ai-assistant .ai-send:disabled {
+    opacity: 0.6;
+    cursor: progress;
+  }
+  ai-assistant .ai-turnstile:empty {
+    display: none;
+  }
+  ai-assistant .ai-turnstile {
+    padding: 0 0.75rem;
+  }
+  ai-assistant .ai-note {
+    margin: 0;
+    padding: 0.25rem 0.75rem 0.5rem;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+  }
+</style>
