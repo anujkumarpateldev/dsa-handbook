@@ -1,0 +1,131 @@
+---
+title: Space complexity
+description: Auxiliary against total space, the call stack, how space relates to time, and how to trade one for the other.
+sidebar:
+  order: 4
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** state the extra space of an algorithm, including the call stack, and explain what you would trade for it.
+
+## Concept
+
+**Space complexity** is the *peak* memory in use, as a function of input size. Two versions are in use, so say which one you mean:
+
+$$
+\text{total space} = \text{input space} + \text{auxiliary space}
+$$
+
+**Auxiliary space** is the extra memory the algorithm needs beyond its input. In interviews "space complexity" almost always means auxiliary space, and the returned output is usually left out too, if you say so.
+
+### Time adds up, space is reused
+
+This is the key difference. Time spent is gone, but memory can be released and used again. So for time you take the **sum**, and for space you take the **maximum** in use at any moment.
+
+A loop that creates a temporary array of size $n$ on each of $n$ iterations takes $O(n^2)$ time, but only $O(n)$ space, since only one array is needed at a time.
+
+### Space never exceeds time
+
+Touching a memory cell takes at least one step. An algorithm that runs for $T(n)$ steps can touch at most $O(T(n))$ cells:
+
+$$
+S(n) = O(T(n))
+$$
+
+It is a useful sanity check. If you claim $O(n)$ time and $O(n^2)$ space, one of the two is wrong. (Java zeroes a new array, so `new int[n][n]` already costs $n^2$ time.)
+
+### What to count
+
+| Code | Auxiliary space |
+| --- | --- |
+| A few variables, two pointers | $O(1)$ |
+| `new int[n]`, a copy of the input | $O(n)$ |
+| A set or map holding up to $n$ keys | $O(n)$ |
+| An $m \times n$ DP table | $O(m \cdot n)$ |
+| Recursion of depth $d$ | $O(d)$ frames |
+| `Arrays.sort(int[])` | $O(\log n)$ typically: a dual-pivot quicksort, though recent JDKs may allocate a merge buffer |
+| `List.sort` and `Arrays.sort(Object[])` | up to $n/2$ references: TimSort is a merge sort |
+
+## The call stack
+
+Every method call that has not returned yet keeps a **frame** on the stack: its parameters, local variables and return address. So recursion uses memory even if you never write `new`.
+
+<JavaSource file="dsa/basics/Recursion.java" region="sum" />
+
+At the deepest point of `sum`, all $n + 1$ calls are waiting for the one below them:
+
+```text
+sum(a, 0) waits for
+  sum(a, 1) waits for
+    sum(a, 2) waits for
+      ...
+        sum(a, n)  returns 0      <- n + 1 frames alive here
+```
+
+The recurrence for space takes the frame plus the **deepest** child, not the sum of the children:
+
+$$
+S(n) = \max(\text{space of each child call}) + \text{frame}
+$$
+
+| Recursion | Space recurrence | Space |
+| --- | --- | --- |
+| `sum` | $S(n) = S(n-1) + O(1)$ | $O(n)$ |
+| Binary search | $S(n) = S(n/2) + O(1)$ | $O(\log n)$ |
+| Naive Fibonacci | $S(n) = \max(S(n-1), S(n-2)) + O(1)$ | $O(n)$, although time is exponential |
+| Merge sort | $S(n) = S(n/2) + O(n)$, or stack $O(\log n)$ plus one buffer | $O(n)$ |
+| Balanced tree traversal | $S(h) = S(h-1) + O(1)$ | $O(h) = O(\log n)$ |
+
+Naive Fibonacci shows why the maximum matters. It makes an exponential number of calls, but `fib(n - 1)` has returned, and freed its frames, before `fib(n - 2)` starts. Only one root-to-leaf path is ever alive.
+
+<Aside type="caution" title="O(n) stack is a crash, not a detail">
+A thread's default stack is 1 MB on most 64-bit platforms. That is roughly 10,000 to 50,000 simple frames, so recursion over a list of 1,000,000 elements throws `StackOverflowError`. Java does not remove tail calls, so writing the function in tail-recursive form does not help. Use a loop or an explicit `ArrayDeque`.
+</Aside>
+
+## Trading space for time
+
+| Problem | Less space | Less time |
+| --- | --- | --- |
+| Contains duplicate | all pairs: $O(n^2)$ time, $O(1)$ space | hash set: $O(n)$ time, $O(n)$ space |
+| Many range sums | add each time: $O(n)$ per query, $O(1)$ space | prefix sums: $O(1)$ per query, $O(n)$ space |
+| Fibonacci | two variables: $O(n)$ time, $O(1)$ space | (the same: sometimes you get both) |
+
+You can also trade *features* for space. An $m \times n$ DP table, for edit distance for example, can often be cut down to the last two rows, so $O(mn)$ space becomes $O(\min(m, n))$ in the same time. The price is that you can no longer walk back through the table to recover the edits. This is a common interview follow-up.
+
+## Putting numbers on it
+
+Big O hides the constant, but in a design round you need bytes. On a 64-bit JVM with default settings:
+
+$$
+\text{int[}n\text{]} \approx 4n \text{ bytes}
+\qquad
+\text{HashSet<Integer> of } n \approx 50n \text{ to } 60n \text{ bytes}
+$$
+
+Both are $O(n)$. For $n = 10^8$ the first is 400 MB, and the second is over 5 GB. A bitmap for the same integers in a range of size $R$ takes $R/8$ bytes: 12.5 MB for $R = 10^8$.
+
+<details>
+<summary>Where does 50 to 60 bytes come from?</summary>
+
+Each entry of a `HashSet` is a `HashMap.Node` (32 bytes: header, hash, key, value and next references), plus the boxed `Integer` (16 bytes), plus 4 bytes for each table slot. With a load factor between 0.375 and 0.75 there are about 1.3 to 2.7 slots, or 5 to 11 bytes, for each entry. These sizes assume compressed references, which are the default for heaps under about 32 GB.
+</details>
+
+## In the real world
+
+- **Jackson**, the Java JSON library, limits nesting depth to 1,000 by default since version 2.15, because deeply nested input could exhaust the stack.
+- **Redis HyperLogLog** counts distinct items in at most 12 KB with a standard error of 0.81%. It trades exactness, not time, for space.
+- **External merge sort** in PostgreSQL: when a sort does not fit in `work_mem`, it writes sorted runs to disk and merges them. Limited space changes the algorithm.
+
+## Practice
+
+- [344. Reverse String](https://leetcode.com/problems/reverse-string/): solve it with $O(1)$ extra space. Is the recursive version still $O(1)$? <details><summary>Answer</summary>No. It needs $n/2$ frames, so $O(n)$.</details>
+- [88. Merge Sorted Array](https://leetcode.com/problems/merge-sorted-array/): merge from the back to avoid the buffer.
+- [287. Find the Duplicate Number](https://leetcode.com/problems/find-the-duplicate-number/): from $O(n)$ space to $O(1)$ without changing the array.
+
+## Interview angle
+
+- *"What is the space complexity?"* For recursive code, say the stack first. "$O(1)$" for a recursive tree walk is the classic wrong answer: it is $O(h)$.
+- *"Can you do it in place?"* This means $O(1)$ auxiliary space, though many people accept $O(\log n)$ stack for quicksort. Ask which is meant.
+- *"The data does not fit in memory. Now what?"* Move the discussion to streaming, sorting on disk, sharding, or approximate structures, and give byte estimates.

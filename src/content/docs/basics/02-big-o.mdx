@@ -1,0 +1,187 @@
+---
+title: Big O and the order of growth
+description: What O, Ω, Θ, little-o and little-ω each claim, how to simplify a formula to its Big O, and which growth class beats which, with proofs.
+sidebar:
+  order: 2
+---
+
+import GrowthViz from '~/components/GrowthViz.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** turn a step count such as $3n^2 + 10n + 7$ into a Big O, prove it from the definition, and explain how $O(n)$ differs from $o(n)$ and $\Theta(n)$.
+
+## Concept
+
+### The idea in one line
+
+Suppose you count $T(n) = 3n^2 + 10n + 7$ steps. Watch each part as $n$ grows:
+
+| $n$ | $3n^2$ | $10n$ | $7$ | Share of $3n^2$ |
+| --- | --- | --- | --- | --- |
+| 10 | 300 | 100 | 7 | 74% |
+| 100 | 30,000 | 1,000 | 7 | 97% |
+| 1,000 | 3,000,000 | 10,000 | 7 | 99.7% |
+
+The $n^2$ term takes over. The factor 3 depends on the machine and on how you counted. So we keep only the part that describes the *shape* of the growth: $T(n)$ is $O(n^2)$.
+
+**Big O keeps the fastest-growing term and drops constant factors.**
+
+### See the shapes
+
+<GrowthViz caption="Move over the chart to compare step counts for the same n. Then change n in the menu: the difference between the rows is why complexity matters more than fast hardware." />
+
+### The definition
+
+$f(n)$ is $O(g(n))$ when there are constants $c > 0$ and $n_0$ such that
+
+$$
+0 \le f(n) \le c \cdot g(n) \quad \text{for every } n \ge n_0
+$$
+
+In words: *from some point on, $f$ stays below a constant multiple of $g$.* Big O is a **ceiling**.
+
+**Example.** Prove that $3n^2 + 10n + 7$ is $O(n^2)$. For $n \ge 1$ we know $n \le n^2$ and $1 \le n^2$, so
+
+$$
+3n^2 + 10n + 7 \;\le\; 3n^2 + 10n^2 + 7n^2 \;=\; 20n^2
+$$
+
+Take $c = 20$ and $n_0 = 1$. Done. Any constants that work are fine; nobody asks for the smallest.
+
+**Example.** Prove that $n^2$ is **not** $O(n)$. If it were, then $n^2 \le c \cdot n$ for all large $n$, so $n \le c$ for all large $n$. No constant can do that, which is a contradiction.
+
+### The five symbols
+
+Think of them as comparisons between growth rates:
+
+| Symbol | Read it as | Like | Meaning | Limit test on $\frac{f(n)}{g(n)}$ |
+| --- | --- | --- | --- | --- |
+| $f = O(g)$ | "at most" | $\le$ | $f$ grows no faster than $g$ | stays bounded |
+| $f = \Omega(g)$ | "at least" | $\ge$ | $f$ grows no slower than $g$ | stays above some positive constant |
+| $f = \Theta(g)$ | "exactly" | $=$ | both of the above: same growth | tends to a constant $> 0$ |
+| $f = o(g)$ | "strictly less" | $<$ | $f$ becomes negligible next to $g$ | tends to $0$ |
+| $f = \omega(g)$ | "strictly more" | $>$ | $g$ becomes negligible next to $f$ | tends to $\infty$ |
+
+When the limit exists, the last column is the quickest way to decide. (For $\Theta$ the ratio may also wobble between two positive constants without settling.)
+
+### O(n) against o(n)
+
+This is the pair people mix up. $O(n)$ allows equal growth. $o(n)$ does not.
+
+$$
+\lim_{n \to \infty} \frac{5n}{n} = 5
+\qquad
+\lim_{n \to \infty} \frac{\sqrt{n}}{n} = \lim_{n \to \infty} \frac{1}{\sqrt{n}} = 0
+\qquad
+\lim_{n \to \infty} \frac{\log_2 n}{n} = 0
+$$
+
+- $5n$ is $O(n)$ and $\Theta(n)$, but **not** $o(n)$, because the ratio settles at 5 instead of 0.
+- $\sqrt{n}$ and $\log_2 n$ are $O(n)$ and also $o(n)$. Another word for $o(n)$ is **sublinear**.
+
+An algorithm that runs in $o(n)$ time *cannot read its whole input*: reading it would already cost $n$ steps. So whenever an interviewer asks for better than $O(n)$, look for structure that lets you skip data: a sorted array, a balanced tree, a precomputed index.
+
+| Function | $O(n)$? | $\Theta(n)$? | $o(n)$? | $O(n^2)$? | $o(n^2)$? |
+| --- | --- | --- | --- | --- | --- |
+| $\log_2 n$ | yes | no | yes | yes | yes |
+| $5n + 3$ | yes | yes | no | yes | yes |
+| $n \log_2 n$ | no | no | no | yes | yes |
+| $2n^2$ | no | no | no | yes | no |
+
+<Aside type="note" title="How people use O in practice">
+Strictly, binary search is also $O(n^2)$, since Big O is only a ceiling. When someone asks "what is the Big O?", they want the **tightest** one you can justify, which is really $\Theta$. Give that.
+</Aside>
+
+<Aside type="caution" title="O is not the worst case, and Ω is not the best case">
+They are different ideas. *Worst case* picks which input you look at. $O$, $\Omega$ and $\Theta$ then bound that function. Insertion sort's worst case is $\Theta(n^2)$ and its best case is $\Theta(n)$, and both statements are exact.
+</Aside>
+
+## Simplifying to a Big O
+
+| Rule | Example | Why |
+| --- | --- | --- |
+| Drop constant factors | $5n \to O(n)$ | absorbed by $c$ |
+| Keep the fastest-growing term | $n^2 + n \log_2 n \to O(n^2)$ | $f + g \le 2\max(f, g)$ |
+| Steps in sequence add | $O(n) + O(\log n) = O(n)$ | then keep the larger |
+| Nested steps multiply | $n$ times $O(\log n)$ is $O(n \log n)$ | the same cost, repeated |
+| Different variables stay | $O(m + n)$, $O(m \cdot n)$ | neither one is known to be larger |
+| The base of a log is dropped | $\log_2 n \to O(\log n)$ | see below |
+
+### Why the base of the logarithm disappears
+
+The change-of-base formula says that for any constant base $b > 1$
+
+$$
+\log_2 n = \frac{\log_b n}{\log_b 2} = \underbrace{\frac{1}{\log_b 2}}_{\text{a constant}} \cdot \log_b n
+$$
+
+For example $\log_2 n \approx 3.32 \cdot \log_{10} n$ for every $n$. Two logs with different bases differ only by a constant factor, and Big O drops constant factors:
+
+$$
+O(\log_2 n) = O(\log_{10} n) = O(\ln n) = \mathbf{O(\log n)}
+$$
+
+**This works only when the log is a plain factor.** In an exponent the base matters: $2^{\log_2 n} = n$, but $4^{\log_2 n} = n^2$. For the same reason $2^n$ and $3^n$ are different classes: $\frac{3^n}{2^n} = 1.5^n \to \infty$.
+
+## The order of growth
+
+From slowest-growing to fastest, where each one is **little-o** of the next:
+
+$$
+1 \prec \log n \prec \sqrt{n} \prec n \prec n \log n \prec n^2 \prec n^3 \prec 2^n \prec n! \prec n^n
+$$
+
+| Class | Name | If $n$ doubles, the cost | Typical source |
+| --- | --- | --- | --- |
+| $O(1)$ | constant | stays the same | array access, hash lookup (expected) |
+| $O(\log n)$ | logarithmic | goes up by a constant | halving the input |
+| $O(\sqrt{n})$ | square root | is multiplied by about 1.4 | trial division |
+| $O(n)$ | linear | doubles | one pass |
+| $O(n \log n)$ | linearithmic | slightly more than doubles | sorting, divide and conquer |
+| $O(n^2)$ | quadratic | is multiplied by 4 | all pairs |
+| $O(n^3)$ | cubic | is multiplied by 8 | all triples, simple matrix multiplication |
+| $O(2^n)$ | exponential | is **squared** | all subsets |
+| $O(n!)$ | factorial | explodes | all orderings |
+
+The third column is a practical test. Time your code at $n$ and at $2n$: a ratio near 4 suggests quadratic, near 2 suggests linear or linearithmic.
+
+<details>
+<summary>Why does log n lose to every power of n, even a tiny one?</summary>
+
+Take any $\varepsilon > 0$ and use L'Hôpital's rule on natural logs:
+
+$$
+\lim_{n \to \infty} \frac{\ln n}{n^{\varepsilon}}
+= \lim_{n \to \infty} \frac{1/n}{\varepsilon\, n^{\varepsilon - 1}}
+= \lim_{n \to \infty} \frac{1}{\varepsilon\, n^{\varepsilon}} = 0
+$$
+
+So $\log n = o(n^{\varepsilon})$. Even $n^{0.01}$ beats $\log n$ eventually, although "eventually" can be very far away.
+</details>
+
+<details>
+<summary>Why does 2ⁿ beat every polynomial?</summary>
+
+When $n$ goes up by 1, $2^n$ is multiplied by 2. A polynomial $n^k$ is multiplied by $\left(\frac{n+1}{n}\right)^k$, which tends to 1. So after some point $\frac{n^k}{2^n}$ shrinks by nearly half on every step, and it tends to 0.
+</details>
+
+## In the real world
+
+- **Constants still matter for small n.** Java's `List.sort` uses TimSort, which switches to an $O(n^2)$ insertion sort for short runs (arrays under 32 elements), because its constant factor is smaller there.
+- **Exponential blow-up takes down production.** On 2 July 2019 a single regular expression with catastrophic backtracking used up the CPUs on Cloudflare's network and caused a global outage.
+
+## Practice
+
+Simplify, then check:
+
+1. $4n + 2n \log_2 n + 100$ <details><summary>Answer</summary>$O(n \log n)$.</details>
+2. $\log_2(n^3)$ <details><summary>Answer</summary>$= 3 \log_2 n$, so $O(\log n)$.</details>
+3. $2^{n+1}$, and $2^{2n}$ <details><summary>Answer</summary>$2^{n+1} = 2 \cdot 2^n$ is $O(2^n)$. But $2^{2n} = 4^n$ is not $O(2^n)$: the ratio is $2^n$, which is unbounded.</details>
+4. Is $n \log_2 n = o(n^2)$? <details><summary>Answer</summary>Yes. The ratio is $\frac{\log_2 n}{n} \to 0$.</details>
+5. $\log_2(n!)$ <details><summary>Answer</summary>$\Theta(n \log n)$. Upper bound: $n! \le n^n$, so $\log_2 n! \le n \log_2 n$. Lower bound: the largest $n/2$ factors are each at least $n/2$, so $\log_2 n! \ge \frac{n}{2}\log_2\frac{n}{2}$.</details>
+
+## Interview angle
+
+- *"Is an $O(n)$ algorithm always faster than an $O(n^2)$ one?"* No. It is faster for all *large enough* $n$. Mention constants, cache behaviour and the actual size of $n$.
+- *"Can you do better than $O(n \log n)$ for sorting?"* Not with comparisons: that is a lower bound, $\Omega(n \log n)$, proved in [lesson 7](../07-worked-examples/). Counting sort and radix sort escape it because they do not compare elements.
+- *"What is the difference between $O$ and $\Theta$?"* $O$ is a ceiling and $\Theta$ is an exact growth rate. Then say that you normally quote the tight bound.

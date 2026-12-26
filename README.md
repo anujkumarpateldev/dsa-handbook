@@ -8,6 +8,7 @@ A learner-built handbook of data structures and algorithms, aimed at senior and 
 
 | Topic | Status |
 | --- | --- |
+| Basics: Big O, time and space complexity, recursion, deriving complexity | Written |
 | Trees, Module 1: Foundations | Written |
 | Trees, Module 2: Traversals | Written |
 | Trees, Module 3: Binary search trees | Written |
@@ -26,6 +27,9 @@ src/components/TreeViz.astro     Interactive binary-tree diagram (BST, AVL, heap
 src/components/BTreeViz.astro    Interactive B-tree diagram
 src/components/TrieViz.astro     Interactive trie diagram
 src/components/SegTreeViz.astro  Interactive segment tree diagram
+src/components/GrowthViz.astro   Interactive chart and table of the common complexity classes
+src/components/RecurrenceViz.astro  Interactive level-by-level expansion of a recurrence
+src/plugins/katex.mjs            Renders LaTeX maths ($...$, $$...$$) at build time
 src/components/JavaSource.astro  Embeds Java from code/java/src into lessons
 src/components/AiAssistant.astro AI study assistant: "Explain with AI" and chat panel
 src/components/overrides/        Starlight PageTitle/Footer overrides that add the assistant

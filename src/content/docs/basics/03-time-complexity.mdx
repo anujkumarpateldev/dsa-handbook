@@ -1,0 +1,196 @@
+---
+title: Time complexity
+description: A five-step method to derive the time complexity of any loop, the sum behind each common loop shape, amortised cost, and reading the target complexity from the constraints.
+sidebar:
+  order: 3
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** take any loop-based code, write its step count as a sum, solve the sum, and state the Big O.
+
+## Concept
+
+**Time complexity** is the number of steps as a function of input size, reduced to its order of growth. Use the same five steps every time:
+
+1. **Name the input size.** $n$ = array length, for example.
+2. **Find the step that runs most often.** It is in the innermost loop.
+3. **Write how often it runs, as a sum.** One $\sum$ for each loop.
+4. **Solve the sum** to get $T(n)$.
+5. **Simplify.** Keep the largest term and drop its constant.
+
+Three sums solve almost every loop you will meet:
+
+$$
+\underbrace{\sum_{i=1}^{n} i = \frac{n(n+1)}{2}}_{\text{arithmetic: } \Theta(n^2)}
+\qquad
+\underbrace{\sum_{i=0}^{k} 2^i = 2^{k+1} - 1}_{\text{doubling: the last term dominates}}
+\qquad
+\underbrace{\sum_{i=1}^{n} \frac{1}{i} \approx \ln n + 0.58}_{\text{harmonic: } \Theta(\log n)}
+$$
+
+<details>
+<summary>Where do these come from?</summary>
+
+**Arithmetic.** Write $S = 1 + 2 + \cdots + n$ forwards and backwards and add the two lines. Each of the $n$ columns gives $n + 1$, so $2S = n(n+1)$.
+
+**Doubling.** Let $S = 1 + 2 + \cdots + 2^k$. Then $2S = 2 + 4 + \cdots + 2^{k+1}$. Subtract: $2S - S = 2^{k+1} - 1$.
+
+**Harmonic.** The sum is close to the area under $1/x$, and $\int_1^n \frac{dx}{x} = \ln n$. The gap tends to about 0.577 (the Euler-Mascheroni constant).
+</details>
+
+## The loop shapes
+
+Every method below counts its own steps, and the tests check the count against the formula.
+
+### 1. One loop
+
+<JavaSource file="dsa/basics/LoopCounts.java" region="single" />
+
+$$
+T(n) = \sum_{i=0}^{n-1} 1 = n \;\rightarrow\; \mathbf{O(n)}
+$$
+
+### 2. Independent nested loops
+
+<JavaSource file="dsa/basics/LoopCounts.java" region="nested" />
+
+$$
+T(n) = \sum_{i=0}^{n-1} \sum_{j=0}^{n-1} 1 = \sum_{i=0}^{n-1} n = n^2 \;\rightarrow\; \mathbf{O(n^2)}
+$$
+
+The inner count does not depend on $i$, so you may simply multiply.
+
+### 3. Dependent nested loops
+
+<JavaSource file="dsa/basics/LoopCounts.java" region="triangular" />
+
+Now the inner loop runs $n - 1 - i$ times, so add them up:
+
+$$
+\begin{aligned}
+T(n) &= \sum_{i=0}^{n-1} (n - 1 - i) = (n-1) + (n-2) + \cdots + 1 + 0 \\
+     &= \frac{n(n-1)}{2} = \frac{n^2}{2} - \frac{n}{2} \;\rightarrow\; \mathbf{O(n^2)}
+\end{aligned}
+$$
+
+For $n = 1000$ that is 499,500 steps. It does half the work of the square, but it has the same growth. $\frac{n(n-1)}{2}$ is also the number of pairs, $\binom{n}{2}$.
+
+### 4. Halving (or doubling) the variable
+
+<JavaSource file="dsa/basics/LoopCounts.java" region="halving" />
+
+After $k$ steps the variable is $n / 2^k$. The loop stops when it reaches 1:
+
+$$
+\frac{n}{2^k} = 1 \;\Longrightarrow\; 2^k = n \;\Longrightarrow\; k = \log_2 n \;\rightarrow\; \mathbf{O(\log n)}
+$$
+
+**Whenever the remaining work is *divided* by a constant each time, think log. Whenever a constant is *subtracted*, think linear.**
+
+### 5. A halving loop inside a linear loop
+
+<JavaSource file="dsa/basics/LoopCounts.java" region="linearithmic" />
+
+The inner loop always starts from $n$, so the counts are independent: $T(n) = n \cdot \lfloor \log_2 n \rfloor \rightarrow \mathbf{O(n \log n)}$.
+
+### 6. The trap: a shrinking inner loop
+
+<JavaSource file="dsa/basics/LoopCounts.java" region="shrinking" />
+
+There is a halving loop and a linear loop, so it looks like $O(n \log n)$. Write the sum before you decide:
+
+$$
+T(n) = n + \frac{n}{2} + \frac{n}{4} + \cdots + 1 \;<\; n \left(1 + \frac{1}{2} + \frac{1}{4} + \cdots \right) = 2n \;\rightarrow\; \mathbf{O(n)}
+$$
+
+For $n = 1000$ it takes 1,994 steps, not 10,000. This sum is why building a heap is $O(n)$ and why quickselect is $O(n)$ on average.
+
+### 7. A step size that grows
+
+<JavaSource file="dsa/basics/LoopCounts.java" region="harmonic" />
+
+$$
+T(n) = \sum_{i=1}^{n} \left\lfloor \frac{n}{i} \right\rfloor \approx n \sum_{i=1}^{n} \frac{1}{i} \approx n \ln n \;\rightarrow\; \mathbf{O(n \log n)}
+$$
+
+For $n = 1000$ it takes 7,069 steps, and $1000 \ln 1000 \approx 6{,}908$. The sieve of Eratosthenes has this shape. It jumps only by primes, which lowers it to $O(n \log \log n)$.
+
+### 8. Stopping at the square root
+
+<JavaSource file="dsa/basics/LoopCounts.java" region="squareRoot" />
+
+The loop stops when $i^2 > n$, which means $i > \sqrt{n}$, so $T(n) = \lfloor \sqrt{n} \rfloor \rightarrow \mathbf{O(\sqrt{n})}$.
+
+## Combining pieces
+
+| Code | Rule | Cost |
+| --- | --- | --- |
+| Block A, then block B | add | $O(A + B)$, which is the larger one |
+| `if` / `else` | take the worse branch | $O(\text{test} + \max(A, B))$ |
+| Loop with a method call inside | iterations × cost of the call | sum it if the cost changes |
+| Loop over `m` items, then over `n` | add, keep both letters | $O(m + n)$ |
+| Loop over `m` items, inside it over `n` | multiply, keep both letters | $O(m \cdot n)$ |
+
+<Aside type="caution" title="Two pointers: count moves, not nesting">
+A `while` inside a `for` is not automatically $O(n^2)$. In a sliding window, the left pointer only moves right, and it can move at most $n$ times *over the whole run*. The total is at most $2n$ moves, so $O(n)$. [Lesson 7](../07-worked-examples/) works through one.
+</Aside>
+
+## Amortised cost
+
+Appending to an `ArrayList` is usually one write, but when the array is full everything is copied to a bigger one. Is `add` then $O(n)$? For one unlucky call, yes. **Amortised** cost spreads the total over all calls.
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="copies" />
+
+If capacity doubles, copies happen at sizes $1, 2, 4, \ldots, 2^k$ with $2^k < n$:
+
+$$
+1 + 2 + 4 + \cdots + 2^k = 2^{k+1} - 1 < 2n
+$$
+
+So $n$ appends cost fewer than $n$ writes plus $2n$ copies: under $3n$ in total, or **$O(1)$ amortised** each. If you grow by one slot instead, the copies are $1 + 2 + \cdots + (n-1) = \frac{n(n-1)}{2}$, which is $O(n)$ per append. For 1,000 appends that is 1,023 copies against 499,500.
+
+Amortised is not the same as average. No probability is involved: *any* sequence of $n$ appends costs $O(n)$.
+
+## Hidden costs in Java
+
+| Code | Real cost |
+| --- | --- |
+| `s += c` in a loop of $n$ | $O(n^2)$: each `+=` copies the string. Use `StringBuilder` |
+| `list.contains(x)`, `list.remove(0)` on `ArrayList` | $O(n)$ |
+| `s.substring(i, j)` | $O(j - i)$, a copy since Java 7u6 |
+| `map.get(key)` with a string key | $O(\text{key length})$ the first time, to compute the hash; plus a comparison on a match |
+| `linkedList.get(i)` | $O(n)$, so an index loop over a `LinkedList` is $O(n^2)$ |
+| `pq.remove(x)` on `PriorityQueue` | $O(n)$, because it has to find `x` first |
+
+## From constraints to a target
+
+Judges run very roughly $10^8$ simple steps a second. So the limit on $n$ in the problem statement hints at the complexity you need:
+
+| Largest $n$ | Complexity that fits | Usual technique |
+| --- | --- | --- |
+| 10 to 11 | $O(n!)$ | permutations |
+| 20 to 25 | $O(2^n)$ | subsets, bitmask DP |
+| 500 | $O(n^3)$ | interval DP, Floyd-Warshall |
+| 5,000 | $O(n^2)$ | all pairs, 2-D DP |
+| $10^5$ to $10^6$ | $O(n \log n)$ or $O(n)$ | sorting, heaps, two pointers, hashing |
+| $10^9$ or more | $O(\log n)$ or $O(\sqrt{n})$ | binary search on the answer, maths |
+
+## In the real world
+
+- **HashMap attacks.** In 2011 researchers showed that many web frameworks could be stalled by sending form fields whose names all hash to the same bucket, which turns $O(1)$ inserts into $O(n)$ and a request into $O(n^2)$. Since Java 8, `HashMap` turns an overfull bucket into a red-black tree, which limits a lookup to $O(\log n)$ when keys are comparable.
+- **Redis** documents the time complexity of every command. `KEYS` is $O(N)$ over the whole database and blocks other clients, which is why its documentation tells you to use `SCAN` in production.
+
+## Practice
+
+- [1. Two Sum](https://leetcode.com/problems/two-sum/): write the sum for the brute force, then the hash map version.
+- [204. Count Primes](https://leetcode.com/problems/count-primes/): the harmonic shape.
+- [977. Squares of a Sorted Array](https://leetcode.com/problems/squares-of-a-sorted-array/): $O(n \log n)$ is easy. Find $O(n)$.
+
+More drills are on the [practice page](../08-practice/).
+
+## Interview angle
+
+- *"Walk me through the complexity."* Follow the five steps out loud. "The inner loop runs $n - 1 - i$ times, so the total is $n(n-1)/2$, which is $O(n^2)$" beats "two loops, so $n$ squared".
+- *"There is a loop inside a loop. Is it quadratic?"* Only if the total number of inner iterations is. Shapes 6 and 7 and the sliding window are the counterexamples.
