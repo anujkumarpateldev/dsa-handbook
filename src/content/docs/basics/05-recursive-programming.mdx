@@ -1,0 +1,158 @@
+---
+title: Recursive programming
+description: Base case, smaller problem, combine. How the call stack runs a recursive method, why recursion is correct, the five common shapes, memoisation and turning recursion into loops.
+sidebar:
+  order: 5
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import TreeViz from '~/components/TreeViz.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** write a recursive method with confidence, trace it on the call stack, and recognise when it repeats work.
+
+## Concept
+
+A method is **recursive** when it solves a problem by calling itself on a smaller version of the same problem. Every correct recursion has three parts:
+
+1. **Base case.** An input so small that you know the answer.
+2. **Smaller problem.** A call on an input that is strictly closer to the base case.
+3. **Combine.** Build this answer from the smaller answer.
+
+<JavaSource file="dsa/basics/Recursion.java" region="factorial" />
+
+In maths, $n! = n \cdot (n-1)!$ with $0! = 1! = 1$. The code is the definition.
+
+### What the machine does
+
+Each call waits for the one below it. The calls stack up, reach the base case, and then return in reverse order:
+
+```text
+factorial(4)
+  4 * factorial(3)
+      3 * factorial(2)
+          2 * factorial(1)
+              returns 1        <- base case, 4 frames on the stack
+          returns 2 * 1 = 2
+      returns 3 * 2 = 6
+  returns 4 * 6 = 24
+```
+
+Work done *before* the recursive call happens on the way down. Work done *after* it happens on the way up. That one fact is the difference between pre-order and post-order [tree traversal](../../trees/02-traversals/01-depth-first-orders/).
+
+### Trust the smaller call
+
+Do not trace every level in your head. Assume that the smaller call returns the right answer, and check only two things:
+
+- the base case is right, and
+- **if** the smaller answer is right, **then** this answer is right.
+
+This is proof by **induction**, so it is not a leap of faith. For `factorial`: the base case returns $1 = 1!$. If `factorial(n - 1)` returns $(n-1)!$, then this call returns $n \cdot (n-1)! = n!$. So it is correct for every $n \ge 1$.
+
+<Aside type="caution" title="Two bugs cause nearly every infinite recursion">
+The base case is missing an input (`n == 1` never stops for `n = 0`), or the "smaller" call is not smaller (binary search with `lo = mid` instead of `mid + 1`).
+</Aside>
+
+## Five shapes of recursion
+
+The shape of the calls decides the complexity. Each shape has a **recurrence**: an equation for $T(n)$ in terms of $T$ at smaller sizes. [Lesson 6](../06-deriving-complexity/) shows how to solve them.
+
+### 1. Linear: one call on n − 1
+
+`factorial` and `sum` do $O(1)$ work and call themselves once: $T(n) = T(n-1) + O(1) \rightarrow \mathbf{O(n)}$. A loop does the same with $O(1)$ space.
+
+### 2. Halving: one call on n / 2
+
+<JavaSource file="dsa/basics/Recursion.java" region="binarySearch" />
+
+There are two recursive calls in the code, but **only one of them runs**. So $T(n) = T(n/2) + O(1) \rightarrow \mathbf{O(\log n)}$.
+
+Fast exponentiation has the same shape:
+
+<JavaSource file="dsa/basics/Recursion.java" region="power" />
+
+Writing `power(x, n / 2) * power(x, n / 2)` instead looks the same, but gives $T(n) = 2T(n/2) + O(1) \rightarrow O(n)$. Saving one call in a variable takes it from linear to logarithmic.
+
+### 3. Divide and conquer: several calls on parts
+
+Merge sort sorts two halves and merges them in linear time: $T(n) = 2T(n/2) + O(n) \rightarrow \mathbf{O(n \log n)}$.
+
+### 4. Branching: several calls on n − 1
+
+<JavaSource file="dsa/basics/Recursion.java" region="hanoi" />
+
+Two calls, each only one smaller: $T(n) = 2T(n-1) + O(1) \rightarrow \mathbf{O(2^n)}$. The exact number of moves is $2^n - 1$. With 64 discs at one move a second, that is about 585 billion years.
+
+### 5. Backtracking: choose, recurse, undo
+
+<JavaSource file="dsa/basics/Recursion.java" region="subsets" />
+
+Each element is in or out, so there are $2^n$ leaves, and copying a subset costs up to $n$: $\mathbf{O(n \cdot 2^n)}$ time. The stack and the `chosen` list use $O(n)$ space, not counting the output.
+
+The "undo" line keeps `chosen` correct for the caller. Forgetting it is the most common backtracking bug.
+
+## When recursion repeats itself
+
+<JavaSource file="dsa/basics/Recursion.java" region="fibNaive" />
+
+Here is the call tree for `fibNaive(4)`. Each node shows its argument:
+
+<TreeViz values="[4,3,2,2,1,1,0,1,0]" caption="fibNaive(4) makes 9 calls, but there are only 5 different arguments: 0 to 4. The whole fib(2) subtree appears twice." />
+
+The number of calls is exactly $2F_{n+1} - 1$, which grows like $1.618^n$. For $n = 50$ that is about 40 billion calls, yet there are only 51 different questions.
+
+**Memoisation** stores each answer the first time:
+
+<JavaSource file="dsa/basics/Recursion.java" region="fibMemo" />
+
+The cost of any memoised recursion follows one formula:
+
+$$
+T = (\text{number of different subproblems}) \times (\text{own work in each})
+$$
+
+"Own work" leaves out the recursive calls, because each of those is counted as its own subproblem.
+
+Here that is $n \times O(1) = \mathbf{O(n)}$. This formula is the whole complexity analysis of dynamic programming.
+
+## Turning recursion into a loop
+
+| Situation | Replace it with |
+| --- | --- |
+| One call, and it is the last action (binary search) | a `while` loop that updates the parameters |
+| One call, with work after it (`sum`) | a loop with an accumulator |
+| Several calls (tree traversal, backtracking) | an explicit `ArrayDeque` used as a stack |
+| Overlapping calls (Fibonacci) | a table filled from the smallest case up |
+
+Convert when the depth can reach many thousands. Otherwise keep whichever version is easier to read.
+
+## Complexity
+
+| Method | Time | Space (stack included) |
+| --- | --- | --- |
+| `factorial`, `sum` | $O(n)$ | $O(n)$ |
+| `binarySearch`, `power` | $O(\log n)$ | $O(\log n)$ |
+| `fibNaive` | $\Theta(\varphi^n)$, $\varphi \approx 1.618$ | $O(n)$ |
+| `fibMemo` | $O(n)$ | $O(n)$ |
+| `fibIterative` | $O(n)$ | $O(1)$ |
+| `hanoi` | $O(2^n)$ | $O(n)$ |
+| `subsets` | $O(n \cdot 2^n)$ | $O(n)$ plus the output |
+
+## In the real world
+
+- **Compilers and JSON parsers** often use *recursive descent*: one method for each grammar rule, calling the others. `javac`'s parser works this way.
+- **React's Fiber rewrite** (React 16) replaced a recursive render with a linked structure it walks in a loop, so that rendering can be paused and resumed. A native call stack cannot be paused halfway.
+
+## Practice
+
+- [509. Fibonacci Number](https://leetcode.com/problems/fibonacci-number/): write all three versions.
+- [50. Pow(x, n)](https://leetcode.com/problems/powx-n/): the trap is $n = -2^{31}$, which has no positive `int` counterpart.
+- [206. Reverse Linked List](https://leetcode.com/problems/reverse-linked-list/): recursively, then in a loop.
+- [78. Subsets](https://leetcode.com/problems/subsets/) and [46. Permutations](https://leetcode.com/problems/permutations/): backtracking.
+- [22. Generate Parentheses](https://leetcode.com/problems/generate-parentheses/): backtracking that never makes an invalid choice.
+
+## Interview angle
+
+- *"Convert this to iterative."* Say why it helps (depth limit, stack memory), then use the table above.
+- *"Is memoised recursion the same as bottom-up DP?"* The time is the same. Memoisation computes only the states it reaches, but uses stack. Bottom-up has no stack risk and makes it easier to drop old rows.
+- *"What happens with an input of size one million?"* For linear recursion in Java: `StackOverflowError`. Raise it before the interviewer does.

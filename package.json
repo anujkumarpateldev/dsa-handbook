@@ -10,8 +10,10 @@
     "test:code": "python3 -m pytest -q code"
   },
   "dependencies": {
+    "@astrojs/markdown-satteri": "^0.4.10",
     "@astrojs/starlight": "^0.43.2",
     "astro": "^7.4.14",
+    "katex": "^0.19.2",
     "sharp": "^0.34.0"
   }
 }

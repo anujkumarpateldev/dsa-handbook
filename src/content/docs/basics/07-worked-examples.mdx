@@ -1,0 +1,163 @@
+---
+title: Worked examples from real problems
+description: LeetCode problems analysed from brute force to optimal, deriving time and space each time and saying how the results relate to O(n), o(n) and lower bounds.
+sidebar:
+  order: 7
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** present a solution the way interviewers want to hear it: brute force, its cost, the wasted work, and a better bound with a derivation.
+
+Try each problem before you read on. For each one ask three questions: *What is the sum or recurrence? Which work is repeated? What is the lowest cost possible?*
+
+## 1. Contains Duplicate: buying time with space
+
+[LeetCode 217](https://leetcode.com/problems/contains-duplicate/). Does any value appear twice?
+
+**Brute force.** Compare every pair.
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="duplicateBrute" />
+
+$$
+T(n) = \sum_{i=0}^{n-1} (n - 1 - i) = \frac{n(n-1)}{2} \;\rightarrow\; \mathbf{O(n^2)}, \qquad S(n) = O(1)
+$$
+
+**Sort first.** Equal values become neighbours: $O(n \log n) + O(n) = \mathbf{O(n \log n)}$. The sort dominates.
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="duplicateSort" />
+
+**Remember what you saw.** One pass, with an $O(1)$ expected lookup for each element:
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="duplicateSet" />
+
+$$
+T(n) = \sum_{i=1}^{n} O(1) = \mathbf{O(n)} \text{ expected}, \qquad S(n) = O(n)
+$$
+
+**Can it be $o(n)$?** No. Suppose an algorithm skips one element. It gives the same answer whether or not that element equals another one, so it is wrong on one of those two inputs. Every element must be read, so the problem is $\Omega(n)$, and our $O(n)$ is optimal: $\Theta(n)$.
+
+## 2. Maximum Subarray: removing repeated work
+
+[LeetCode 53](https://leetcode.com/problems/maximum-subarray/). Find the largest sum of a contiguous subarray.
+
+**Three loops.**
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="maxSubArrayCubic" />
+
+The innermost loop runs $j - i + 1$ times. A subarray of length $L$ can start in $n - L + 1$ places, so
+
+$$
+T(n) = \sum_{L=1}^{n} L\,(n - L + 1) = \frac{n(n+1)(n+2)}{6} \;\rightarrow\; \mathbf{O(n^3)}
+$$
+
+**Spot the waste.** The sum of `a[i..j]` is the sum of `a[i..j-1]` plus one element. Do not start again:
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="maxSubArrayQuadratic" />
+
+$T(n) = n + (n-1) + \cdots + 1 = \frac{n(n+1)}{2} \rightarrow \mathbf{O(n^2)}$.
+
+**Spot more waste.** We only need the best sum *ending* at each position, and it depends only on the previous one:
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="maxSubArrayKadane" />
+
+One pass, two variables: $\mathbf{O(n)}$ time and $O(1)$ space. For $n = 100{,}000$, the three versions take about $1.7 \times 10^{14}$, $5 \times 10^{9}$ and $10^5$ steps. At $10^8$ steps a second that is 19 days, 50 seconds and 1 millisecond.
+
+## 3. Longest Substring Without Repeating Characters: counting moves
+
+[LeetCode 3](https://leetcode.com/problems/longest-substring-without-repeating-characters/).
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="longestUnique" />
+
+A `while` inside a `for` looks quadratic. Count differently: let $w_r$ be the number of times the `while` body runs when the right end is at $r$. A single $w_r$ can be large, but each run moves `left` forward by one, and `left` never passes $n$:
+
+$$
+T(n) = \sum_{r=0}^{n-1} (1 + w_r) = n + \sum_{r=0}^{n-1} w_r \;\le\; n + n = 2n \;\rightarrow\; \mathbf{O(n)}
+$$
+
+**Space:** the window holds distinct characters, so $O(\min(n, k))$ for an alphabet of size $k$. For lowercase English letters $k = 26$, which makes it $O(1)$.
+
+<Aside type="tip" title="A pattern worth remembering">
+This is **amortised** analysis, the same idea as the growing array. It also covers monotonic stacks, where every element is pushed once and popped at most once.
+</Aside>
+
+## 4. Sort an Array: a recurrence and a lower bound
+
+[LeetCode 912](https://leetcode.com/problems/sort-an-array/).
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="mergeSort" />
+
+Two calls on half the range, plus a merge that writes each element once:
+
+$$
+T(n) = 2T(n/2) + O(n) \;\rightarrow\; \mathbf{O(n \log n)}
+$$
+
+Space is the shared buffer plus the stack: $O(n) + O(\log n) = O(n)$.
+
+**Can any comparison sort do better?** There are $n!$ possible orders of the input, and the algorithm must tell all of them apart. Each comparison has two outcomes, so $k$ comparisons can separate at most $2^k$ cases:
+
+$$
+2^k \ge n! \;\Longrightarrow\; k \ge \log_2(n!) \ge \log_2\left(\frac{n}{2}\right)^{n/2} = \frac{n}{2} \log_2 \frac{n}{2} \;\rightarrow\; \mathbf{\Omega(n \log n)}
+$$
+
+So merge sort is optimal up to a constant: sorting by comparisons is $\Theta(n \log n)$.
+
+## 5. Koko Eating Bananas: two variables in the answer
+
+[LeetCode 875](https://leetcode.com/problems/koko-eating-bananas/). Find the smallest eating speed that finishes $n$ piles in time.
+
+<JavaSource file="dsa/basics/ProblemExamples.java" region="koko" />
+
+Let $m$ be the largest pile. The search halves the range $1..m$, and every check reads all $n$ piles:
+
+$$
+T(n, m) = \underbrace{\log_2 m}_{\text{checks}} \times \underbrace{O(n)}_{\text{each}} = \mathbf{O(n \log m)}, \qquad S = O(1)
+$$
+
+Trying every speed from 1 would be $O(n \cdot m)$. With $n = 10^4$ and $m = 10^9$, that is $10^{13}$ steps against about $3 \times 10^5$.
+
+**The usual mistake** is to say $O(n \log n)$. The logarithm comes from the *range being halved*, which is the pile size and not the number of piles.
+
+## 6. Climbing Stairs: from exponential to linear
+
+[LeetCode 70](https://leetcode.com/problems/climbing-stairs/). You climb 1 or 2 steps at a time. In how many ways can you reach step $n$?
+
+The last move came from step $n-1$ or $n-2$, so $\text{ways}(n) = \text{ways}(n-1) + \text{ways}(n-2)$. This is Fibonacci, and the code is in [lesson 5](../05-recursive-programming/).
+
+| Version | Derivation | Time | Space |
+| --- | --- | --- | --- |
+| Plain recursion | $T(n) = T(n-1) + T(n-2) + c$ | $\Theta(1.618^n)$ | $O(n)$ |
+| Memoised | $n$ subproblems × $O(1)$ each | $O(n)$ | $O(n)$ |
+| Two variables | one loop | $O(n)$ | $O(1)$ |
+
+## 7. Generating output: Subsets and Permutations
+
+[LeetCode 78](https://leetcode.com/problems/subsets/) and [LeetCode 46](https://leetcode.com/problems/permutations/).
+
+There are $2^n$ subsets with $n/2$ elements on average, so the output alone holds $n \cdot 2^{n-1}$ numbers. There are $n!$ permutations of length $n$, which is $n \cdot n!$ numbers.
+
+$$
+\text{Subsets: } \Theta(n \cdot 2^n) \qquad \text{Permutations: } \Theta(n \cdot n!)
+$$
+
+**You can never be faster than the size of your output.** If a problem asks for *all* combinations, exponential is expected. If it asks only for a *count* or for the *best* one, look for dynamic programming.
+
+## Summary
+
+| Problem | Brute force | Better | What removed the work | Optimal? |
+| --- | --- | --- | --- | --- |
+| Contains Duplicate | $O(n^2)$ | $O(n)$ expected | hash set: space for time | yes, every element must be read |
+| Maximum Subarray | $O(n^3)$ | $O(n)$ | reuse the previous sum | yes, same reason |
+| Longest Substring | $O(n^3)$ | $O(n)$ | window that only moves forward | yes |
+| Sort an Array | $O(n^2)$ | $O(n \log n)$ | divide and conquer | yes, for comparison sorts |
+| Koko | $O(n \cdot m)$ | $O(n \log m)$ | halve the answer range | good enough in practice |
+| Climbing Stairs | $\Theta(1.618^n)$ | $O(n)$ | store repeated answers | no: matrix power gives $O(\log n)$ multiplications |
+| Subsets | $\Theta(n 2^n)$ | the same | nothing: the output is that big | yes, for explicit output |
+
+## Interview angle
+
+- *"Can you do better?"* First look for a lower bound. "We must read every element, so $O(n)$ is optimal for time. I can still try to reduce space" is a complete answer.
+- *"Give me the complexity of your solution."* One sentence each for time and space, naming the variables, the case, and what dominates: "$O(n \log n)$ time from the sort, and $O(n)$ space for the copy."
+- **At principal level** the follow-up is about the real system. Which term dominates at our data size? Is it CPU, memory or network round trips? One $O(1)$ remote call per item is often slower than an $O(n \log n)$ sort in memory.

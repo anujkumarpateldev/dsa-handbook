@@ -3,6 +3,19 @@ title: Roadmap
 description: What is written, what is next, and what is planned.
 ---
 
+## Basics of algorithms and data structures
+
+| Lesson | Status |
+| --- | --- |
+| 1. Algorithms, data structures and cost | ✅ Written |
+| 2. Big O and the order of growth: O, Ω, Θ, o, ω | ✅ Written |
+| 3. Time complexity: loops, sums, amortised cost | ✅ Written |
+| 4. Space complexity: auxiliary space, the call stack | ✅ Written |
+| 5. Recursive programming | ✅ Written |
+| 6. Deriving complexity: recurrences, recursion trees, the master theorem | ✅ Written |
+| 7. Worked examples from real problems | ✅ Written |
+| 8. Practice | ✅ Written |
+
 ## Trees
 
 | Module | Status |
@@ -25,5 +38,5 @@ The Trees course is complete. Corrections and better explanations are always wel
 - Sorting and searching, including external sorting.
 - Hashing: open addressing, consistent hashing, Bloom filters.
 - Strings: KMP, Z-algorithm, rolling hash.
-- Mathematical foundations: asymptotics, recurrences, the master theorem, amortised analysis, probability.
+- More mathematical foundations: probability, number theory, deeper amortised analysis.
 - Data structures in system design: skip lists, HyperLogLog, count-min sketch, rate limiters.

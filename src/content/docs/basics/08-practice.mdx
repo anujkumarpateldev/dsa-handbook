@@ -1,0 +1,198 @@
+---
+title: Basics practice
+description: Drills on finding the complexity of code, recurrences to solve, true-or-false questions on O, o and Θ, and interview questions, all with answers.
+sidebar:
+  order: 8
+  badge:
+    text: Practice
+    variant: tip
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Work on paper. For each question write the sum or the recurrence *before* the Big O. An answer without a derivation counts as a guess.
+
+## A. What is the time complexity?
+
+These snippets are questions rather than library code, so they are written inline.
+
+**1.**
+```java
+for (int i = 0; i < n; i++)
+    for (int j = 0; j < 100; j++) work();
+```
+<details>
+<summary>Answer</summary>
+
+$T(n) = 100n \rightarrow \mathbf{O(n)}$. The inner loop does not depend on $n$.
+</details>
+
+**2.**
+```java
+for (int i = 1; i < n; i *= 3) work();
+```
+<details>
+<summary>Answer</summary>
+
+After $k$ steps $i = 3^k$. It stops when $3^k \ge n$, so $k = \lceil \log_3 n \rceil \rightarrow \mathbf{O(\log n)}$.
+</details>
+
+**3.**
+```java
+for (int i = 0; i < n; i++)
+    for (int j = 0; j < i * i; j++) work();
+```
+<details>
+<summary>Answer</summary>
+
+$T(n) = \sum_{i=0}^{n-1} i^2 = \frac{(n-1)n(2n-1)}{6} \rightarrow \mathbf{O(n^3)}$.
+</details>
+
+**4.**
+```java
+for (int i = 1; i <= n; i *= 2)
+    for (int j = 0; j < i; j++) work();
+```
+<details>
+<summary>Answer</summary>
+
+$1 + 2 + 4 + \cdots + 2^k$ with $2^k \le n$, which is $2^{k+1} - 1 < 2n \rightarrow \mathbf{O(n)}$. It is not $O(n \log n)$.
+</details>
+
+**5.**
+```java
+String s = "";
+for (int i = 0; i < n; i++) s += 'x';
+```
+<details>
+<summary>Answer</summary>
+
+Step $i$ copies about $i$ characters: $\sum i \approx n^2/2 \rightarrow \mathbf{O(n^2)}$. A `StringBuilder` makes it $O(n)$.
+</details>
+
+**6.**
+```java
+int f(int n) {
+    if (n <= 1) return 1;
+    return f(n / 2) + f(n / 2);
+}
+```
+<details>
+<summary>Answer</summary>
+
+$T(n) = 2T(n/2) + O(1)$. There are $n$ leaves, so $\mathbf{O(n)}$ time. The stack is $O(\log n)$. Storing `f(n / 2)` in a variable would make it $O(\log n)$ time.
+</details>
+
+**7.**
+```java
+void g(int n) {
+    if (n <= 0) return;
+    for (int i = 0; i < n; i++) work();
+    g(n - 1);
+}
+```
+<details>
+<summary>Answer</summary>
+
+$T(n) = T(n-1) + n = \frac{n(n+1)}{2} \rightarrow \mathbf{O(n^2)}$ time and $O(n)$ stack.
+</details>
+
+**8.**
+```java
+for (int x : a)            // a has m elements
+    Arrays.binarySearch(b, x);   // b has n elements, sorted
+```
+<details>
+<summary>Answer</summary>
+
+$\mathbf{O(m \log n)}$. The log belongs to the array being halved.
+</details>
+
+## B. True or false?
+
+1. $5n^2 + 3n = O(n^3)$ <details><summary>Answer</summary>True. Big O is only a ceiling. The tight bound is $\Theta(n^2)$.</details>
+2. $n = o(n)$ <details><summary>Answer</summary>False. The ratio is 1, not 0.</details>
+3. $\log_2 n = \Theta(\log_{10} n)$ <details><summary>Answer</summary>True. The ratio is the constant $\log_2 10 \approx 3.32$.</details>
+4. $2^{2n} = O(2^n)$ <details><summary>Answer</summary>False. $2^{2n} = 4^n$, and the ratio $2^n$ is unbounded.</details>
+5. $(n + 5)^2 = \Theta(n^2)$ <details><summary>Answer</summary>True. $n^2 \le (n+5)^2 \le 4n^2$ for $n \ge 5$.</details>
+6. If $f = O(g)$ and $g = O(h)$, then $f = O(h)$. <details><summary>Answer</summary>True. $f \le c_1 g \le c_1 c_2 h$ from the larger of the two starting points.</details>
+7. An algorithm with $O(n)$ time can use $\Theta(n^2)$ space. <details><summary>Answer</summary>False. It has no time to touch that many cells.</details>
+8. If the best case is $\Theta(n)$ and the worst case is $\Theta(n^2)$, the running time is $\Theta(n^2)$ on every input. <details><summary>Answer</summary>False. It is $O(n^2)$ and $\Omega(n)$ over all inputs.</details>
+
+## C. Solve the recurrence
+
+Expand first. Then check with the master theorem where it applies, or with the explorer in [lesson 6](../06-deriving-complexity/).
+
+| # | Recurrence | Answer |
+| --- | --- | --- |
+| 1 | $T(n) = T(n/2) + 5$ | <details><summary>Show</summary>$5\log_2 n + T(1)$: $O(\log n)$</details> |
+| 2 | $T(n) = 3T(n/3) + n$ | <details><summary>Show</summary>$n$ per level, $\log_3 n$ levels: $O(n \log n)$</details> |
+| 3 | $T(n) = 2T(n/2) + n^2$ | <details><summary>Show</summary>$n^2 + n^2/2 + n^2/4 + \cdots < 2n^2$: $O(n^2)$</details> |
+| 4 | $T(n) = 8T(n/2) + n^2$ | <details><summary>Show</summary>$n^{\log_2 8} = n^3$ leaves win: $O(n^3)$</details> |
+| 5 | $T(n) = T(n-1) + \log_2 n$ | <details><summary>Show</summary>$\log_2(n!)$: $O(n \log n)$</details> |
+| 6 | $T(n) = 3T(n-1) + 1$ | <details><summary>Show</summary>$3^n$ leaves, up to a constant: $O(3^n)$</details> |
+
+## D. Problems
+
+Solve each one, then write down the derivation as well as the answer.
+
+| # | Problem | Level | Target | What it trains |
+| --- | --- | --- | --- | --- |
+| 1 | [704. Binary Search](https://leetcode.com/problems/binary-search/) | Easy | $O(\log n)$ | the basic halving recurrence |
+| 2 | [70. Climbing Stairs](https://leetcode.com/problems/climbing-stairs/) | Easy | $O(n)$, $O(1)$ space | exponential to linear |
+| 3 | [88. Merge Sorted Array](https://leetcode.com/problems/merge-sorted-array/) | Easy | $O(m + n)$, $O(1)$ space | two size variables |
+| 4 | [74. Search a 2D Matrix](https://leetcode.com/problems/search-a-2d-matrix/) | Medium | $O(\log(mn))$ | $\log(mn) = \log m + \log n$ |
+| 5 | [50. Pow(x, n)](https://leetcode.com/problems/powx-n/) | Medium | $O(\log n)$ | one call against two |
+| 6 | [238. Product of Array Except Self](https://leetcode.com/problems/product-of-array-except-self/) | Medium | $O(n)$, $O(1)$ extra | reuse prefix work |
+| 7 | [49. Group Anagrams](https://leetcode.com/problems/group-anagrams/) | Medium | $O(n k)$ | $n$ words of length $k$ |
+| 8 | [15. 3Sum](https://leetcode.com/problems/3sum/) | Medium | $O(n^2)$ | sort, then two pointers |
+| 9 | [215. Kth Largest Element in an Array](https://leetcode.com/problems/kth-largest-element-in-an-array/) | Medium | $O(n)$ expected | $T(n/2) + n$ |
+| 10 | [4. Median of Two Sorted Arrays](https://leetcode.com/problems/median-of-two-sorted-arrays/) | Hard | $O(\log(m + n))$ | sublinear on two inputs |
+
+<details>
+<summary>Hint for 7. Group Anagrams</summary>
+
+Sorting each word as a key costs $O(n \cdot k \log k)$. A key built from 26 letter counts costs $O(k + 26)$ per word, so $O(nk)$ in total.
+</details>
+
+<details>
+<summary>Hint for 8. 3Sum</summary>
+
+Sort in $O(n \log n)$. For each $i$, two pointers sweep the rest in $O(n)$. The total is $O(n \log n) + n \cdot O(n) = O(n^2)$, so the sort is negligible: $n \log n = o(n^2)$.
+</details>
+
+<details>
+<summary>Hint for 10. Median of Two Sorted Arrays</summary>
+
+Binary search for the cut in the shorter array. The cut in the other array then follows. This takes $O(\log \min(m, n))$, which is even better than asked.
+</details>
+
+## E. Interview questions
+
+<details>
+<summary>1. Your service has an O(n) endpoint and an O(n²) one. The O(n²) endpoint is faster in production. How is that possible?</summary>
+
+Big O describes growth, not time at one size. If $n$ is small, the constant factor decides: the linear one may make a network call per item, while the quadratic one compares values that are already in the CPU cache. Find the crossover point, compare it with the largest $n$ you expect, and put a limit on $n$ if the quadratic one stays.
+</details>
+
+<details>
+<summary>2. A nightly job takes 1 hour for 10 million rows. Data doubles every year. When does it stop fitting in an 8-hour window?</summary>
+
+It depends on the complexity, so ask or measure first. If it is linear, $2^t = 8$ gives $t = 3$ years. If it is quadratic, doubling the data multiplies the time by 4, so $4^t = 8$ gives $t = 1.5$ years. Running it on half the data today tells you which one you have.
+</details>
+
+<details>
+<summary>3. HashMap is O(1) and TreeMap is O(log n). Why would you ever choose TreeMap?</summary>
+
+`HashMap` is $O(1)$ *expected*. `TreeMap` guarantees $O(\log n)$ in the worst case, and supports ordered operations (floor, ceiling, ranges) that would cost $O(n)$ in a hash map. For $n = 10^6$, $\log_2 n$ is only 20.
+</details>
+
+<details>
+<summary>4. Explain O(log n) to a product manager.</summary>
+
+"Every time our data doubles, the work goes up by one small fixed step. Going from a thousand customers to a million makes a lookup about twice as slow, not a thousand times." ($\log_2 1000 \approx 10$ and $\log_2 10^6 \approx 20$.)
+</details>
+
+<Aside type="tip" title="You are ready to move on when">
+you can derive $T(n) = T(n/2) + O(1) \rightarrow O(\log n)$ and $T(n) = 2T(n/2) + O(n) \rightarrow O(n \log n)$ on a blank page, and explain why $5n$ is $O(n)$ but not $o(n)$. Next stop: [Trees](../../trees/).
+</Aside>

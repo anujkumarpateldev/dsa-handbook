@@ -16,3 +16,13 @@
 .sl-markdown-content table {
   font-size: var(--sl-text-sm);
 }
+/* Long formulas scroll on their own instead of widening the page on phones. */
+.sl-markdown-content .katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-block: 0.25rem;
+}
+/* Keep short formulas such as f = O(g) on one line in table cells. */
+.sl-markdown-content :is(td, th) .katex {
+  white-space: nowrap;
+}

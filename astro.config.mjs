@@ -1,6 +1,8 @@
 // @ts-check
 import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
+import { satteri } from '@astrojs/markdown-satteri';
+import { katexPlugin } from './src/plugins/katex.mjs';
 
 // GitHub Pages serves this repo at https://<user>.github.io/<repo>/
 const SITE = 'https://anujkumarpateldev.github.io';
@@ -14,6 +16,10 @@ const BASE = '/dsa-handbook';
 export default defineConfig({
   site: SITE,
   base: BASE,
+  markdown: {
+    // $...$ and $$...$$ in lessons are rendered with KaTeX at build time.
+    processor: satteri({ features: { math: true }, mdastPlugins: [katexPlugin] }),
+  },
   integrations: [
     starlight({
       title: 'DSA Handbook',
@@ -26,7 +32,7 @@ export default defineConfig({
         baseUrl: 'https://github.com/anujkumarpateldev/dsa-handbook/edit/main/',
       },
       lastUpdated: true,
-      customCss: ['./src/styles/custom.css'],
+      customCss: ['katex/dist/katex.min.css', './src/styles/custom.css'],
       // AI study assistant ("Explain with AI" + chat). Hidden unless
       // PUBLIC_AI_WORKER_URL is set at build time. See docs/ai-assistant.md.
       components: {
@@ -41,6 +47,10 @@ export default defineConfig({
             { label: 'Lesson template', slug: 'start/lesson-template' },
             { label: 'Roadmap', slug: 'start/roadmap' },
           ],
+        },
+        {
+          label: 'Basics of algorithms & DS',
+          items: [{ autogenerate: { directory: 'basics' } }],
         },
         {
           label: 'Trees',

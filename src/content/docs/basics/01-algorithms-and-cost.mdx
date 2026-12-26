@@ -1,0 +1,88 @@
+---
+title: Algorithms, data structures and cost
+description: What an algorithm and a data structure are, what we count when we measure one, and how to choose n.
+sidebar:
+  order: 1
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** say precisely what you are counting when you claim that code is "fast".
+
+## Concept
+
+An **algorithm** is a finite list of exact steps that turns an input into the right output. A **data structure** is a way of arranging data so that certain steps become cheap. They always come as a pair: binary search is only possible because the array is sorted.
+
+### The same question, two costs
+
+Is the name "Zoya" in a phone book with 1,000,000 entries?
+
+- **Read from the first page.** In the worst case you read all 1,000,000 names.
+- **Open in the middle and discard half.** Each look halves what is left: 1,000,000, then 500,000, then 250,000. After 20 looks there is nothing left to check, because $2^{20} = 1{,}048{,}576 > 1{,}000{,}000$.
+
+Now double the phone book. The first method needs 1,000,000 *more* looks. The second needs *one* more. **Complexity describes that difference**: not how long the code takes today, but how the cost grows when the input grows.
+
+### Why not just use a stopwatch?
+
+A measured time depends on the machine, the language, the JIT compiler and what else is running. It also tells you only about the inputs you tried. So we count **steps** instead, as a function of the input size.
+
+### What counts as one step
+
+We use the **RAM model**: each basic operation costs one step, whatever the values are.
+
+| One step, $O(1)$ | Not one step |
+| --- | --- |
+| Arithmetic on an `int` or `long` | Multiplying two `BigInteger`s: depends on their length |
+| Reading or writing `a[i]` | `list.contains(x)` on an `ArrayList`: up to $n$ steps |
+| Comparing two numbers | Comparing two strings: up to their length |
+| Calling a method (its body is counted separately) | `s.substring(i, j)`: copies $j - i$ characters |
+| `return`, `if`, assigning a reference | `Arrays.sort(a)`: about $n \log_2 n$ steps |
+
+<Aside type="caution" title="The most common mistake">
+A single line of code is not always a single step. Look inside every library call before you count it as $O(1)$.
+</Aside>
+
+### What is n?
+
+**$n$ is the size of the input**, and you must say what it measures.
+
+| Input | Usual size |
+| --- | --- |
+| Array or list | $n$ = number of elements |
+| String | $n$ = number of characters |
+| Matrix | $m$ rows and $n$ columns: keep both |
+| Graph | $V$ vertices and $E$ edges: keep both |
+| Two arrays | $m$ and $n$: do not merge them into one letter |
+| A single number $N$ | Its value $N$, or its length $\log_2 N$ in bits. Say which |
+
+The last row matters. Testing whether $N$ is prime by trying every divisor up to $\sqrt{N}$ takes about $\sqrt{N}$ steps, which sounds small. But if $N$ has $b$ bits then $\sqrt{N} \approx 2^{b/2}$, so the cost is *exponential in the length of the input*. That gap is one reason RSA keys are safe from trial division.
+
+### Best, worst and average case
+
+The cost can also depend on *which* input of size $n$ you get. For a left-to-right search:
+
+- **Best case:** the target is first. 1 step.
+- **Worst case:** it is last or missing. $n$ steps.
+- **Average case:** it is equally likely to be in each position. The expected number of steps is
+
+$$
+\frac{1 + 2 + \cdots + n}{n} = \frac{1}{n} \cdot \frac{n(n+1)}{2} = \frac{n + 1}{2}
+$$
+
+Unless you say otherwise, people assume you mean the **worst case**.
+
+## In the real world
+
+- **`git bisect`** finds the commit that broke a build by halving the range of commits. With 1,000 suspects it needs about 10 builds, not 1,000.
+- **PostgreSQL's planner** estimates the cost of a sequential scan against an index scan before it runs your query. `EXPLAIN` prints those estimates.
+
+## Practice
+
+1. You search a sorted array of $4{,}000{,}000{,}000$ items by halving. At most how many looks? <details><summary>Answer</summary>$2^{32} \approx 4.29$ billion is the first power of 2 above it, so 32.</details>
+2. What is $n$ for "merge $k$ sorted lists"? <details><summary>Answer</summary>Use two letters: $k$ lists and $N$ elements in total. The answer is $O(N \log k)$, and you cannot write it with one letter.</details>
+3. A method calls `list.remove(0)` on an `ArrayList` of $n$ items, $n$ times. Is it $n$ steps? <details><summary>Answer</summary>No. Removing the first element shifts all the others, so it costs about $n + (n-1) + \cdots + 1 = n(n+1)/2$ steps. Use an `ArrayDeque`.</details>
+
+## Interview angle
+
+- *"What is the complexity?"* Start your answer by defining the variables: "Let $n$ be the number of words and $k$ the longest word." It is a small habit that separates careful candidates.
+- *"Which case is that?"* Say worst, average or amortised without being asked. "`HashMap.get` is $O(1)$" should be "$O(1)$ expected".

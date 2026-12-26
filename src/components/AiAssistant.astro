@@ -72,6 +72,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
     siteKey = '';
     messages: Msg[] = [];
     selection = '';
+    readable?: { raw: string; text: string }; // the last selection that contained a formula
     busy = false;
     storageKey = '';
     turnstileWidget: string | null = null;
@@ -270,7 +271,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
     setSelection(text: string) {
       this.selection = text;
       this.quote.hidden = !text;
-      this.quote.querySelector('.ai-quote-text')!.textContent = text ? `“${text.length > 160 ? text.slice(0, 160) + '…' : text}”` : '';
+      this.quote.querySelector('.ai-quote-text')!.textContent = text ? this.selectionLabel(text, 160) : '';
     }
 
     // ---------- selection bubble ----------
@@ -281,7 +282,25 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
       const content = document.querySelector('.sl-markdown-content');
       const range = sel.getRangeAt(0);
       if (!content || !content.contains(range.commonAncestorContainer)) return '';
-      return sel.toString().trim().slice(0, MAX_SELECTION);
+      const text = sel.toString().trim();
+      const part = range.cloneContents();
+      if (!part.querySelector('.katex, .katex-html, .katex-mathml')) return text.slice(0, MAX_SELECTION);
+      // The browser's text for a KaTeX formula differs from the page source, so the
+      // Worker would not find it. Send the source text, and show the LaTeX instead.
+      part.querySelectorAll('script, style, svg, button, a.sl-anchor-link, .sr-only').forEach((e) => e.remove());
+      const raw = (part.textContent ?? '').trim().slice(0, MAX_SELECTION);
+      part.querySelectorAll('.katex').forEach((k) => {
+        const tex = k.querySelector('annotation')?.textContent;
+        if (tex) k.replaceWith(tex);
+      });
+      this.readable = { raw, text: (part.textContent ?? '').replace(/\s+/g, ' ').trim() };
+      return raw;
+    }
+
+    /** What to show the learner for a selection: LaTeX in place of KaTeX's source text. */
+    selectionLabel(selection: string, max: number) {
+      const text = this.readable?.raw === selection ? this.readable.text : selection;
+      return `“${text.length > max ? text.slice(0, max) + '…' : text}”`;
     }
 
     onSelectionChange() {
@@ -349,7 +368,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
       if (this.panel.hidden) this.toggle(true);
       if (this.minimized) this.setMinimized(false);
       this.setSelection('');
-      const label = selection ? `Explain: “${selection.length > 200 ? selection.slice(0, 200) + '…' : selection}”` : 'Explain this page';
+      const label = selection ? `Explain: ${this.selectionLabel(selection, 200)}` : 'Explain this page';
       this.send({ mode: 'explain', selection }, label);
     }
 
@@ -360,7 +379,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || '';
       const selection = this.selection;
       this.setSelection('');
       this.messages.push({ role: 'user', content: q });
-      this.send({ mode: 'chat', selection, messages: this.messages.slice(-10) }, selection ? `${q}\n\n(about: “${selection.length > 120 ? selection.slice(0, 120) + '…' : selection}”)` : q);
+      this.send({ mode: 'chat', selection, messages: this.messages.slice(-10) }, selection ? `${q}\n\n(about: ${this.selectionLabel(selection, 120)})` : q);
     }
 
     async send(payload: { mode: 'chat' | 'explain'; selection?: string; messages?: Msg[] }, label: string) {

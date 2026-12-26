@@ -5,6 +5,8 @@ description: How lessons are laid out, how to run the code, and how to study wit
 
 This handbook is written by a learner for learners. It started as personal preparation for principal-level software engineering interviews at large tech companies, and is shared so others can use it and improve it.
 
+New to complexity or recursion? Start with the [basics](../../basics/).
+
 ## How a topic is organised
 
 Each **topic** (Trees, Graphs, Dynamic programming, ...) is split into **modules**, and each module into **lessons**. Every module ends with a **practice** page.
@@ -45,4 +47,4 @@ cd dsa-handbook
 - **Height** counts edges: an empty tree has height −1 and a single node has height 0. Where LeetCode counts nodes instead, the lesson says so.
 - **Depth** of the root is 0. **Level** *d* means all nodes at depth *d*.
 - `log` means log base 2 unless stated otherwise.
-- *n* is the number of nodes and *h* is the height.
+- In the tree lessons, *n* is the number of nodes and *h* is the height.

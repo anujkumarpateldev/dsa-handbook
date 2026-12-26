@@ -1,0 +1,326 @@
+---
+title: Deriving complexity step by step
+description: The detailed explainer. Read a recurrence off the code, expand it, solve it, simplify it to a Big O and prove it. Covers T(n) = T(n/2) + O(1), recursion trees, the master theorem and where they fail.
+sidebar:
+  order: 6
+---
+
+import JavaSource from '~/components/JavaSource.astro';
+import RecurrenceViz from '~/components/RecurrenceViz.astro';
+import { Aside } from '@astrojs/starlight/components';
+
+**After this lesson you can** start from recursive code, write its recurrence, solve it by hand, and defend the Big O you end up with.
+
+## The method
+
+Loops become sums. Recursion becomes a **recurrence**. The route is always the same:
+
+1. **Read the recurrence off the code.** How many calls run? How big is each one? How much other work is there?
+2. **Expand it** a few times until you see the pattern after $k$ steps.
+3. **Find the last step.** Which $k$ reaches the base case?
+4. **Substitute that $k$** and add everything up.
+5. **Simplify** to a Big O.
+6. **Check it**, with a small number or a proof by induction.
+
+Most recurrences you will meet have one of two forms:
+
+$$
+T(n) = \underbrace{a}_{\text{calls}} \cdot\, T\Big(\underbrace{\frac{n}{b}}_{\text{size of each}}\Big) + \underbrace{f(n)}_{\text{other work}}
+\qquad \text{or} \qquad
+T(n) = a \cdot T(n - 1) + f(n)
+$$
+
+## Full example: T(n) = T(n / 2) + O(1)
+
+This is binary search. We will derive
+
+$$
+T(n) = T(n / 2) + O(1) \;\rightarrow\; O(\log_2 n) = \mathbf{O(\log n)}
+$$
+
+### Step 1: read the recurrence off the code
+
+<JavaSource file="dsa/basics/Recursion.java" region="binarySearch" />
+
+- **Calls that run:** one. The method goes left *or* right, never both. So $a = 1$.
+- **Size of that call:** half of the range. So $b = 2$.
+- **Other work:** compute `mid`, compare, return. It does not depend on $n$, so it is $O(1)$. Call it a constant $c$.
+- **Base case:** a range of size 1 costs a constant, $T(1) = d$.
+
+$$
+T(n) = T\left(\frac{n}{2}\right) + c, \qquad T(1) = d
+$$
+
+### Step 2: expand until you see the pattern
+
+Replace $T(n/2)$ using the same rule, then $T(n/4)$, and so on:
+
+$$
+\begin{aligned}
+T(n) &= T\left(\frac{n}{2}\right) + c \\
+     &= \left[ T\left(\frac{n}{4}\right) + c \right] + c = T\left(\frac{n}{4}\right) + 2c \\
+     &= T\left(\frac{n}{8}\right) + 3c \\
+     &\;\;\vdots \\
+     &= T\left(\frac{n}{2^k}\right) + k \cdot c
+\end{aligned}
+$$
+
+After $k$ steps, the size is $n / 2^k$ and we have paid $c$ exactly $k$ times.
+
+### Step 3: find the last step
+
+The recursion stops at size 1:
+
+$$
+\frac{n}{2^k} = 1 \;\Longrightarrow\; n = 2^k \;\Longrightarrow\; k = \log_2 n
+$$
+
+This is the moment the logarithm appears. **$\log_2 n$ is simply the number of times you can halve $n$ before you reach 1.**
+
+### Step 4: substitute
+
+$$
+T(n) = T(1) + c \cdot \log_2 n = c \log_2 n + d
+$$
+
+### Step 5: simplify
+
+Drop the constant term $d$ and the factor $c$ to get $O(\log_2 n)$. Then drop the base, since $\log_2 n = \frac{\log_b n}{\log_b 2}$ differs from any other $\log_b n$ only by a constant factor:
+
+$$
+T(n) = c \log_2 n + d \;\rightarrow\; O(\log_2 n) = \mathbf{O(\log n)}
+$$
+
+### Step 6: check it
+
+**With a number.** Let $n = 16$: the sizes are $16 \to 8 \to 4 \to 2 \to 1$. That is $4 = \log_2 16$ halvings. ✓
+
+**With the definition of Big O.** For $n \ge 2$ we have $\log_2 n \ge 1$, so
+
+$$
+c \log_2 n + d \;\le\; c \log_2 n + d \log_2 n \;=\; (c + d) \log_2 n
+$$
+
+The constants $c + d$ and $n_0 = 2$ satisfy the definition. ∎
+
+<details>
+<summary>What if n is not a power of 2?</summary>
+
+Round up. Let $m$ be the next power of 2, so $n \le m < 2n$. A bigger range never costs less, so
+
+$$
+T(n) \le T(m) = c \log_2 m + d < c \log_2(2n) + d = c \log_2 n + c + d
+$$
+
+That is one extra $c$ at most, so the Big O is the same. The same argument works for the other recurrences here, which is why we always assume a convenient $n$.
+</details>
+
+### How it relates to the other orders
+
+Because $\frac{\log_2 n}{n} \to 0$, binary search is $o(n)$: strictly faster than any algorithm that reads the whole input. It is not $O(1)$, because $\log_2 n$ is unbounded. And no comparison-based search can beat it: each comparison has at most 3 outcomes (less, equal, greater), so $k$ comparisons can separate at most $3^k$ cases. There are $n$ possible positions, so $3^k \ge n$, which means $k \ge \log_3 n$. The search problem is therefore $\Theta(\log n)$ for comparisons.
+
+## See it for every recurrence
+
+Pick a recurrence and a size. The bars show how much work each level does.
+
+<RecurrenceViz rule="halve" n={16} caption="Compare the shape of the bars: equal on every level, heavy at the top, or heavy at the bottom. The shape decides the answer." />
+
+The three shapes are the whole theory:
+
+| Shape of the levels | Total | Example |
+| --- | --- | --- |
+| **Equal** on every level | work per level × number of levels | $2T(n/2) + n$: $n \cdot \log_2 n$ |
+| **Top-heavy**: shrinks by a constant factor | about the first level | $T(n/2) + n$: $O(n)$ |
+| **Bottom-heavy**: grows by a constant factor | about the last level | $2T(n/2) + 1$: $O(n)$, from the $n$ leaves |
+
+## Merge sort: T(n) = 2T(n / 2) + n
+
+Two calls on half the input, plus a linear merge. (We write $n$ for the $O(n)$ merge, since constants will not matter.)
+
+$$
+\begin{aligned}
+T(n) &= 2\,T\left(\frac{n}{2}\right) + n \\
+     &= 2\left[ 2\,T\left(\frac{n}{4}\right) + \frac{n}{2} \right] + n = 4\,T\left(\frac{n}{4}\right) + 2n \\
+     &= 8\,T\left(\frac{n}{8}\right) + 3n \\
+     &\;\;\vdots \\
+     &= 2^k\, T\left(\frac{n}{2^k}\right) + k n
+\end{aligned}
+$$
+
+With $k = \log_2 n$ we have $2^k = n$, so
+
+$$
+T(n) = n \cdot T(1) + n \log_2 n \;\rightarrow\; \mathbf{O(n \log n)}
+$$
+
+The **recursion tree** shows the same thing. Each level doubles the number of calls and halves their size, so each level still adds up to $n$:
+
+```text
+level 0:              n                     -> n
+level 1:        n/2       n/2               -> n
+level 2:     n/4  n/4   n/4  n/4            -> n
+  ...
+level log n: 1  1  1  1  1  ...  1          -> n
+
+log2(n) + 1 levels, n work on each          -> n log2(n) + n
+```
+
+## T(n) = T(n / 2) + n is only linear
+
+This is quickselect when the pivot always lands in the middle. The work halves each time:
+
+$$
+T(n) = n + \frac{n}{2} + \frac{n}{4} + \cdots + 1 < 2n \;\rightarrow\; \mathbf{O(n)}
+$$
+
+**A linear step and a halving do not automatically give $n \log n$.** You need *two* half-size calls to keep each level at $n$.
+
+## Subtracting instead of dividing
+
+**$T(n) = T(n-1) + n$** (insertion sort, or quicksort with the worst pivot every time):
+
+$$
+T(n) = n + (n - 1) + (n - 2) + \cdots + 1 = \frac{n(n+1)}{2} \;\rightarrow\; \mathbf{O(n^2)}
+$$
+
+**$T(n) = 2T(n-1) + 1$** (Towers of Hanoi, or trying both choices for each element):
+
+$$
+\begin{aligned}
+T(n) &= 2\,T(n-1) + 1 \\
+     &= 4\,T(n-2) + 2 + 1 \\
+     &= 2^k\, T(n-k) + (2^k - 1)
+\end{aligned}
+$$
+
+At $k = n - 1$ with $T(1) = 1$: $T(n) = 2^{n-1} + 2^{n-1} - 1 = 2^n - 1 \rightarrow \mathbf{O(2^n)}$.
+
+Halving gives $\log_2 n$ levels, and subtracting gives $n$ levels. With two calls on each level that is the difference between $2^{\log_2 n} = n$ calls and $2^n$ calls.
+
+<details>
+<summary>Naive Fibonacci: T(n) = T(n − 1) + T(n − 2) + c</summary>
+
+**Quick bounds.** Since $T(n-2) \le T(n-1)$, we get $T(n) \le 2T(n-1) + c$, so $T(n) = O(2^n)$. Also $T(n) \ge 2T(n-2)$, so $T(n) = \Omega(2^{n/2})$. It is exponential either way.
+
+**Tight bound.** Try $T(n) = x^n$ and ignore the constant. Then $x^n = x^{n-1} + x^{n-2}$. Divide by $x^{n-2}$:
+
+$$
+x^2 = x + 1 \;\Longrightarrow\; x = \frac{1 + \sqrt{5}}{2} = \varphi \approx 1.618
+$$
+
+So $T(n) = \Theta(\varphi^n)$. In an interview $O(2^n)$ is accepted, and giving the tight $\varphi^n$ is a nice extra.
+</details>
+
+## The master theorem
+
+For $T(n) = a\,T(n/b) + f(n)$ with constants $a \ge 1$ and $b > 1$, you can skip the expansion. The tree has $\log_b n$ levels, so the number of leaves is
+
+$$
+a^{\log_b n} = n^{\log_b a}
+$$
+
+Compare the work at the root, $f(n)$, with the number of leaves, $n^{\log_b a}$:
+
+| Case | Condition | Result |
+| --- | --- | --- |
+| 1. Leaves win | $f(n) = O(n^{\log_b a - \varepsilon})$ for some $\varepsilon > 0$ | $\Theta(n^{\log_b a})$ |
+| 2. Tie | $f(n) = \Theta(n^{\log_b a})$ | $\Theta(n^{\log_b a} \log n)$ |
+| 3. Root wins | $f(n) = \Omega(n^{\log_b a + \varepsilon})$, and $a f(n/b) \le q f(n)$ for some $q < 1$ and all large $n$ | $\Theta(f(n))$ |
+
+| Algorithm | $a, b, f(n)$ | $n^{\log_b a}$ | Case | Result |
+| --- | --- | --- | --- | --- |
+| Binary search | $1, 2, 1$ | $n^0 = 1$ | 2 | $\Theta(\log n)$ |
+| Merge sort | $2, 2, n$ | $n^1 = n$ | 2 | $\Theta(n \log n)$ |
+| Balanced tree traversal | $2, 2, 1$ | $n$ | 1 | $\Theta(n)$ |
+| Quickselect, middle pivot | $1, 2, n$ | $1$ | 3 | $\Theta(n)$ |
+| Karatsuba multiplication | $3, 2, n$ | $n^{1.585}$ | 1 | $\Theta(n^{1.585})$ |
+| Strassen's matrix multiplication | $7, 2, n^2$ | $n^{2.807}$ | 1 | $\Theta(n^{2.807})$ |
+
+<details>
+<summary>Why a^(log_b n) equals n^(log_b a)</summary>
+
+Take $\log_b$ of both sides. The left gives $\log_b n \cdot \log_b a$. The right gives $\log_b a \cdot \log_b n$. They are the same number.
+</details>
+
+<details>
+<summary>Proof sketch of the three cases</summary>
+
+Level $i$ of the tree has $a^i$ calls of size $n/b^i$, so
+
+$$
+T(n) = \sum_{i=0}^{\log_b n} a^i \, f\left(\frac{n}{b^i}\right)
+$$
+
+Put $f(n) = n^p$. Each term is $n^p \left(\frac{a}{b^p}\right)^i$, so this is a geometric series with ratio $r = a / b^p$.
+
+- If $r > 1$ (that is $p < \log_b a$) the last term dominates: $a^{\log_b n} = n^{\log_b a}$. Case 1.
+- If $r = 1$ every term equals $n^p$, and there are $\log_b n + 1$ of them: $n^p \log n$. Case 2.
+- If $r < 1$ the first term dominates: $n^p$. Case 3.
+
+These are the bottom-heavy, equal and top-heavy shapes from the diagram.
+</details>
+
+<Aside type="caution" title="When the master theorem does not apply">
+- **Subtraction:** $T(n-1)$ is not $T(n/b)$. Expand it by hand.
+- **Uneven splits:** $T(n) = T(n/3) + T(2n/3) + n$. Use a tree: each full level adds up to $n$, and the depth is at most $\log_{3/2} n$, so it is $O(n \log n)$.
+- **Gaps between the cases:** $2T(n/2) + n / \log n$ is smaller than $n$, but not by a power of $n$, so neither case 1 nor case 2 fits.
+</Aside>
+
+## Proving a guess by induction
+
+Expanding gives a guess with "..." in the middle. **Substitution** makes it a proof.
+
+**Claim.** If $T(n) = 2T(n/2) + n$ and $T(1) = 1$, then $T(n) \le 2n \log_2 n$ for every $n = 2^k \ge 2$.
+
+- **Base case**, $n = 2$: $T(2) = 2 \cdot 1 + 2 = 4$, and $2 \cdot 2 \cdot \log_2 2 = 4$. ✓
+- **Step.** Assume it holds for $n/2$. Then
+
+$$
+T(n) \le 2 \cdot 2 \cdot \frac{n}{2} \log_2 \frac{n}{2} + n = 2n(\log_2 n - 1) + n = 2n \log_2 n - n \le 2n \log_2 n
+$$
+
+So it holds for every power of 2. ∎
+
+<Aside type="caution" title="A proof that looks right and is not">
+"Claim: $T(n) = O(n)$. Assume $T(n/2) \le c\,n/2$. Then $T(n) \le cn + n = O(n)$." This is **wrong**. The step must give back exactly $T(n) \le cn$ with the *same* $c$, and $cn + n$ is larger. The constant would grow on every level, and those $\log_2 n$ extra terms are precisely the missing $\log n$.
+</Aside>
+
+## Code
+
+These methods evaluate each recurrence straight from its definition, and the tests compare them with the closed forms in the comments:
+
+<JavaSource file="dsa/basics/Recurrences.java" region="recurrences" />
+
+## Summary
+
+| Recurrence | Levels | Shape | Big O | Seen in |
+| --- | --- | --- | --- | --- |
+| $T(n/2) + O(1)$ | $\log n$ | equal | $O(\log n)$ | binary search, fast power |
+| $T(n/2) + O(n)$ | $\log n$ | top-heavy | $O(n)$ | quickselect with good pivots |
+| $2T(n/2) + O(1)$ | $\log n$ | bottom-heavy | $O(n)$ | balanced tree traversal |
+| $2T(n/2) + O(n)$ | $\log n$ | equal | $O(n \log n)$ | merge sort |
+| $T(n-1) + O(1)$ | $n$ | equal | $O(n)$ | linear recursion |
+| $T(n-1) + O(n)$ | $n$ | sum $1..n$ | $O(n^2)$ | quicksort, worst case |
+| $2T(n-1) + O(1)$ | $n$ | bottom-heavy | $O(2^n)$ | Hanoi, subsets |
+| $n\,T(n-1) + O(1)$ | $n$ | bottom-heavy | $O(n!)$ | permutations, not counting the copying |
+
+## In the real world
+
+- **`BigInteger.multiply`** in the JDK switches from the schoolbook $O(n^2)$ method to Karatsuba, and then to Toom-Cook, as the numbers get longer. Each threshold is where the better recurrence starts to beat the smaller constant.
+- **The fast Fourier transform** is $2T(n/2) + O(n)$. Going from $O(n^2)$ to $O(n \log n)$ is what made real-time audio and wireless signal processing practical.
+
+## Practice
+
+Derive each one on paper before opening the answer:
+
+1. $T(n) = T(n/3) + 1$ <details><summary>Answer</summary>$k = \log_3 n$ steps, so $O(\log n)$. Only the constant differs from halving.</details>
+2. $T(n) = 4T(n/2) + n$ <details><summary>Answer</summary>$n^{\log_2 4} = n^2$ leaves against $n$ at the root: case 1, $\Theta(n^2)$. Splitting into four parts gains nothing over two nested loops.</details>
+3. $T(n) = T(n-2) + 1$ <details><summary>Answer</summary>$n/2$ levels of constant work: $O(n)$.</details>
+4. $T(n) = T(\sqrt{n}) + 1$ <details><summary>Answer</summary>After $k$ steps the size is $n^{1/2^k}$. It reaches 2 when $2^k = \log_2 n$, so $k = \log_2 \log_2 n$: $O(\log \log n)$.</details>
+5. $T(n) = 2T(n/2) + n \log_2 n$ <details><summary>Answer</summary>Level $i$ costs $n \log_2(n/2^i) = n(\log_2 n - i)$. Summing over all levels gives $n(\log_2 n + \cdots + 1)$, which is $\Theta(n \log^2 n)$. The basic master theorem does not cover it.</details>
+
+## Interview angle
+
+- *"Prove that merge sort is $O(n \log n)$."* Draw the tree, say "$n$ work on each level, $\log_2 n$ levels", and offer the expansion if they want it.
+- *"Quicksort is $O(n \log n)$, right?"* Expected, with random pivots. The worst case is $T(n-1) + n$, so $O(n^2)$.
+- *"What if we split into three parts?"* $3T(n/3) + n$ is still $n$ per level, now with $\log_3 n$ levels: still $O(n \log n)$. More parts change only the constant.

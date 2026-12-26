@@ -1,0 +1,36 @@
+---
+title: Basics of algorithms and data structures
+description: What complexity is, how to derive a Big O with maths instead of memory, and how to think recursively. Start here before any other topic.
+sidebar:
+  label: Overview
+  order: 0
+---
+
+import { LinkCard } from '@astrojs/starlight/components';
+
+Every other topic in this handbook leans on two skills: saying **how fast** a piece of code is and proving it, and **thinking recursively**. This section teaches both from zero.
+
+By the end you can look at code you have never seen, write down a formula such as
+
+$$
+T(n) = T(n / 2) + O(1) \;\rightarrow\; O(\log_2 n) = \mathbf{O(\log n)}
+$$
+
+and explain every step of it: where the formula comes from, how to solve it, and why the base of the logarithm disappears.
+
+## Lessons
+
+<LinkCard title="1. Algorithms, data structures and cost" href="01-algorithms-and-cost/" description="What an algorithm is, what we count when we measure one, and what n means." />
+<LinkCard title="2. Big O and the order of growth" href="02-big-o/" description="O, Ω, Θ, little-o and little-ω: what each one claims, the rules, and which class beats which." />
+<LinkCard title="3. Time complexity" href="03-time-complexity/" description="A five-step method to get a Big O from any loop, with the sum behind each loop shape." />
+<LinkCard title="4. Space complexity" href="04-space-complexity/" description="What counts as extra space, why recursion is never free, and trading memory for speed." />
+<LinkCard title="5. Recursive programming" href="05-recursive-programming/" description="Base case, smaller problem, combine. The call stack, memoisation and turning recursion into loops." />
+<LinkCard title="6. Deriving complexity step by step" href="06-deriving-complexity/" description="The detailed explainer: write the recurrence, expand it, solve it, prove it. Recursion trees and the master theorem." />
+<LinkCard title="7. Worked examples from real problems" href="07-worked-examples/" description="LeetCode problems taken from brute force to optimal, deriving the complexity each time." />
+<LinkCard title="8. Practice" href="08-practice/" description="What is the complexity of this code? Drills, recurrences to solve and interview questions." />
+
+## How to study it
+
+Read lessons 1 to 5 in order. Then do lesson 6 with a pen: cover the solution, expand the recurrence yourself, and compare. Lessons 7 and 8 are for revision before interviews.
+
+If you already use Big O every day, start at [lesson 6](06-deriving-complexity/) and check that you can derive the results, not only recite them. Then move on to [Trees](../trees/).

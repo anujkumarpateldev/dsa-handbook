@@ -1,0 +1,315 @@
+---
+/**
+ * Growth of the common complexity classes: a line chart for small n, and a table with the
+ * number of steps and the running time for an n the reader picks.
+ *
+ *   <GrowthViz caption="..." />
+ */
+interface Props {
+  caption?: string;
+}
+const { caption } = Astro.props;
+---
+
+<growth-viz class="not-content">
+  <figure class="gv">
+    <p class="gv-title">Steps needed as the input grows from 1 to 16</p>
+    <div class="gv-plot">
+      <div class="gv-canvas"></div>
+      <div class="gv-tip" hidden></div>
+    </div>
+    <form class="gv-form">
+      <label>
+        Now pick an input size n
+        <select class="gv-n">
+          <option value="10">10</option>
+          <option value="100">100</option>
+          <option value="1000" selected>1,000</option>
+          <option value="100000">100,000</option>
+          <option value="1000000">1,000,000</option>
+          <option value="1000000000">1,000,000,000</option>
+        </select>
+      </label>
+    </form>
+    <div class="gv-scroll">
+      <table>
+        <thead><tr><th>Complexity</th><th>Steps</th><th>Time at 10⁸ steps a second</th></tr></thead>
+        <tbody aria-live="polite"></tbody>
+      </table>
+    </div>
+    {caption && <figcaption>{caption}</figcaption>}
+  </figure>
+</growth-viz>
+
+<script>
+  const SVG_NS = 'http://www.w3.org/2000/svg';
+  const N = 16;
+  const YMAX = 64;
+  const W = 640;
+  const H = 370;
+  const M = { l: 38, r: 82, t: 26, b: 40 };
+
+  // log10 is kept separately because 2^n and n! overflow a double long before n = 1,000.
+  const CLASSES = [
+    { name: 'O(1)', f: () => 1, log10: () => 0 },
+    { name: 'O(log n)', f: (n: number) => Math.log2(n), log10: (n: number) => Math.log10(Math.log2(n)) },
+    { name: 'O(n)', f: (n: number) => n, log10: (n: number) => Math.log10(n) },
+    { name: 'O(n log n)', f: (n: number) => n * Math.log2(n), log10: (n: number) => Math.log10(n * Math.log2(n)) },
+    { name: 'O(n²)', f: (n: number) => n * n, log10: (n: number) => 2 * Math.log10(n) },
+    { name: 'O(2ⁿ)', f: (n: number) => 2 ** n, log10: (n: number) => n * Math.log10(2) },
+  ];
+
+  const x = (n: number) => M.l + ((n - 1) / (N - 1)) * (W - M.l - M.r);
+  const y = (v: number) => H - M.b - (v / YMAX) * (H - M.t - M.b);
+  const sup = (e: number) => String(e).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)]);
+
+  function el(tag: string, attrs: Record<string, string | number>, text?: string) {
+    const e = document.createElementNS(SVG_NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, String(v));
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  function steps(log10: number) {
+    if (log10 < 9.5) return Math.round(10 ** log10).toLocaleString('en');
+    if (log10 < 1000) return `about 10${sup(Math.round(log10))}`;
+    return `a number with ${Math.floor(log10 + 1).toLocaleString('en')} digits`;
+  }
+
+  function duration(log10: number) {
+    const s = log10 - 8;                         // log10 of the time in seconds
+    if (s > 17.6) return 'longer than the age of the universe';
+    const v = 10 ** s;
+    const show = (t: number, unit: string) => `${t < 10 ? Number(t.toPrecision(2)) : Math.round(t).toLocaleString('en')} ${unit}`;
+    if (v < 1e-6) return show(v * 1e9, 'ns');
+    if (v < 1e-3) return show(v * 1e6, 'µs');
+    if (v < 1) return show(v * 1e3, 'ms');
+    if (v < 120) return show(v, 'seconds');
+    if (v < 7200) return show(v / 60, 'minutes');
+    if (v < 172800) return show(v / 3600, 'hours');
+    if (v < 3.15e7 * 2) return show(v / 86400, 'days');
+    return show(v / 3.156e7, 'years');
+  }
+
+  class GrowthViz extends HTMLElement {
+    connectedCallback() {
+      this.draw();
+      const select = this.querySelector<HTMLSelectElement>('.gv-n')!;
+      select.addEventListener('change', () => this.table(Number(select.value)));
+      this.querySelector('form')!.addEventListener('submit', (e) => e.preventDefault());
+      this.table(Number(select.value));
+    }
+
+    draw() {
+      const svg = el('svg', {
+        viewBox: `0 0 ${W} ${H}`,
+        role: 'img',
+        'aria-label': 'Line chart. O(1) and O(log n) stay almost flat, O(n) and O(n log n) climb steadily, O(n²) leaves the chart at n = 8 and O(2ⁿ) at n = 6.',
+      });
+      for (const v of [0, 16, 32, 48, 64]) {
+        svg.append(el('line', { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v), class: v ? 'gv-grid' : 'gv-axis' }));
+        svg.append(el('text', { x: M.l - 8, y: y(v) + 4, 'text-anchor': 'end' }, String(v)));
+      }
+      for (const n of [1, 4, 8, 12, 16]) svg.append(el('text', { x: x(n), y: H - M.b + 18, 'text-anchor': 'middle' }, String(n)));
+      svg.append(el('text', { x: (M.l + W - M.r) / 2, y: H - 4, 'text-anchor': 'middle' }, 'Input size n'));
+      const cross = el('line', { y1: M.t, y2: H - M.b, class: 'gv-cross', visibility: 'hidden' });
+      svg.append(cross);
+      CLASSES.forEach((c, i) => {
+        const pts: string[] = [];
+        let last = { n: 1, v: 0 };
+        for (let n = 1; n <= N + 1e-9; n += 0.05) {
+          const v = c.f(n);
+          if (v > YMAX + 1e-6) break;
+          last = { n, v };
+          pts.push(`${x(n).toFixed(1)},${y(v).toFixed(1)}`);
+        }
+        svg.append(el('polyline', { points: pts.join(' '), class: `gv-line s${i + 1}` }));
+        const top = last.n < N - 0.2;            // left through the top edge
+        svg.append(
+          el('text', top
+            ? { x: x(last.n), y: M.t - 9, 'text-anchor': 'middle', class: 'gv-label' }
+            : { x: W - M.r + 8, y: y(last.v) + 3, class: 'gv-label' }, c.name),
+        );
+      });
+      this.querySelector('.gv-canvas')!.append(svg);
+
+      const tip = this.querySelector<HTMLElement>('.gv-tip')!;
+      svg.addEventListener('pointermove', (e) => {
+        const box = svg.getBoundingClientRect();
+        const px = ((e.clientX - box.left) / box.width) * W;
+        const n = Math.min(N, Math.max(1, Math.round(1 + ((px - M.l) / (W - M.l - M.r)) * (N - 1))));
+        cross.setAttribute('x1', String(x(n)));
+        cross.setAttribute('x2', String(x(n)));
+        cross.setAttribute('visibility', 'visible');
+        const head = document.createElement('strong');
+        head.textContent = `n = ${n}`;
+        tip.replaceChildren(head, ...CLASSES.map((c, i) => {
+          const row = document.createElement('div');
+          const key = document.createElement('i');
+          key.className = `gv-key s${i + 1}`;
+          const v = c.f(n);
+          row.append(key, `${c.name}: ${Number.isInteger(v) ? v.toLocaleString('en') : v.toFixed(1)}`);
+          return row;
+        }));
+        tip.hidden = false;
+        const at = (x(n) / W) * box.width;
+        tip.style.left = `${at + 12 + tip.offsetWidth > box.width ? at - tip.offsetWidth - 12 : at + 12}px`;
+      });
+      svg.addEventListener('pointerleave', () => {
+        tip.hidden = true;
+        cross.setAttribute('visibility', 'hidden');
+      });
+    }
+
+    table(n: number) {
+      this.querySelector('tbody')!.replaceChildren(
+        ...CLASSES.map((c, i) => {
+          const tr = document.createElement('tr');
+          const name = document.createElement('th');
+          name.scope = 'row';
+          const key = document.createElement('i');
+          key.className = `gv-key s${i + 1}`;
+          name.append(key, c.name);
+          const a = document.createElement('td');
+          a.textContent = steps(c.log10(n));
+          const b = document.createElement('td');
+          b.textContent = duration(c.log10(n));
+          tr.append(name, a, b);
+          return tr;
+        }),
+      );
+    }
+  }
+
+  customElements.define('growth-viz', GrowthViz);
+</script>
+
+<style>
+  .gv {
+    /* Colour-blind-checked series colours, one set per theme. */
+    --s1: #338ced;
+    --s2: #e76624;
+    --s3: #00a888;
+    --s4: #d28e05;
+    --s5: #e24d8b;
+    --s6: #0aac23;
+    margin: 1.5rem 0;
+    padding: 1rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg-nav);
+  }
+  :global([data-theme='light']) .gv {
+    --s1: #257de0;
+    --s2: #f47230;
+    --s3: #00b894;
+    --s4: #f2a600;
+    --s5: #ee7fac;
+    --s6: #008a17;
+  }
+  .gv-title {
+    margin: 0 0 0.5rem;
+    font-weight: 600;
+    color: var(--sl-color-white);
+  }
+  .gv-plot {
+    position: relative;
+  }
+  .gv-canvas :global(svg) {
+    display: block;
+    width: 100%;
+    height: auto;
+    touch-action: pan-y;
+  }
+  .gv-canvas :global(text) {
+    fill: var(--sl-color-gray-3);
+    font: 400 12px var(--sl-font);
+  }
+  .gv-canvas :global(.gv-label) {
+    fill: var(--sl-color-white);
+    font-weight: 600;
+  }
+  .gv-canvas :global(.gv-grid) {
+    stroke: var(--sl-color-gray-6);
+  }
+  .gv-canvas :global(.gv-axis),
+  .gv-canvas :global(.gv-cross) {
+    stroke: var(--sl-color-gray-4);
+  }
+  .gv-canvas :global(.gv-line) {
+    fill: none;
+    stroke-width: 2;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .gv :global(.s1) { stroke: var(--s1); --key: var(--s1); }
+  .gv :global(.s2) { stroke: var(--s2); --key: var(--s2); }
+  .gv :global(.s3) { stroke: var(--s3); --key: var(--s3); }
+  .gv :global(.s4) { stroke: var(--s4); --key: var(--s4); }
+  .gv :global(.s5) { stroke: var(--s5); --key: var(--s5); }
+  .gv :global(.s6) { stroke: var(--s6); --key: var(--s6); }
+  .gv :global(.gv-key) {
+    display: inline-block;
+    width: 14px;
+    height: 3px;
+    margin-inline-end: 0.5rem;
+    vertical-align: middle;
+    border-radius: 2px;
+    background: var(--key);
+  }
+  .gv-tip {
+    position: absolute;
+    top: 1.75rem;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.25rem;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-xs);
+    line-height: 1.5;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .gv-form label {
+    display: inline-flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin: 0.75rem 0;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-2);
+  }
+  .gv-form select {
+    padding: 0.35rem 0.5rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.25rem;
+    background: var(--sl-color-bg);
+    color: var(--sl-color-white);
+    font: inherit;
+  }
+  .gv-scroll {
+    overflow-x: auto;
+  }
+  .gv table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: var(--sl-text-sm);
+    font-variant-numeric: tabular-nums;
+  }
+  .gv :global(th),
+  .gv :global(td) {
+    padding: 0.35rem 0.75rem 0.35rem 0;
+    border-bottom: 1px solid var(--sl-color-gray-6);
+    text-align: start;
+    color: var(--sl-color-gray-2);
+  }
+  .gv :global(tbody th) {
+    white-space: nowrap;
+    color: var(--sl-color-white);
+  }
+  figcaption {
+    margin-top: 0.75rem;
+    font-size: var(--sl-text-xs);
+    color: var(--sl-color-gray-3);
+  }
+</style>

@@ -35,9 +35,14 @@ description: Formulas that come up again and again in tree and algorithm analysi
 
 ## Recurrences
 
+The derivations are in [Deriving complexity step by step](../../basics/06-deriving-complexity/).
+
 | Recurrence | Solution | Example |
 | --- | --- | --- |
 | T(n) = T(n/2) + O(1) | O(log n) | Binary search, BST lookup in a balanced tree |
 | T(n) = 2T(n/2) + O(1) | O(n) | Tree traversal of a balanced tree |
 | T(n) = 2T(n/2) + O(n) | O(n log n) | Merge sort, naive balanced check |
+| T(n) = T(n/2) + O(n) | O(n) | Quickselect with good pivots |
+| T(n) = T(n − 1) + O(1) | O(n) | Linear recursion |
+| T(n) = 2T(n − 1) + O(1) | O(2ⁿ) | Towers of Hanoi, subsets |
 | T(n) = T(n − 1) + O(n) | O(n²) | Naive balanced check on a skewed tree |

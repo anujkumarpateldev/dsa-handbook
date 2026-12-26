@@ -38,6 +38,10 @@ Problems, with links and the key idea hidden in a <details> block.
 Questions a principal-level interviewer would push on.
 ````
 
+## Maths
+
+Write formulas in LaTeX: `$T(n) = O(\log n)$` inside a sentence, and `$$ ... $$` on its own lines for a displayed formula. They are rendered with KaTeX when the site is built, and a formula that does not parse fails the build.
+
 ## Code rules
 
 - Code shown on the site must come from `code/java/src` through the `JavaSource` component, so it is always the tested version.
